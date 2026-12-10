@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.47">
+<meta name="app-version" content="2026.12.10.48">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -790,6 +790,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.48', '轉向示意圖：急彎和原地轉的動畫轉一整圈'],
   ['2026.12.10.47', '轉向示意圖：說明改成一句大字（往右轉大彎、原地往右轉…）；✕ 不會跑出框外；原地轉時車子不放那麼大'],
   ['2026.12.10.46', '點開輸入格時維持圓角，不再出現藍色方框'],
   ['2026.12.10.45', '散在旁邊、沒接上的「將移動馬達設為」不算數'],
@@ -1460,18 +1461,19 @@ class SteerField extends Blockly.FieldNumber {
         const Rc = half * (vL + vR) / (vL - vR);            // 正的＝中心在右邊
         const cw = vL > vR ? 1 : -1;                         // 1＝順時針（往右轉）
         const px = ox + Rc, py = oy;
-        let phi = 90;
+        // 急彎、原地轉：動畫轉一整圈；彎比較大：只走畫面放得下的一段
+        let phi = Math.abs(Rc) < 30 ? 360 : 90;
         if (Math.abs(Rc) > 48) phi = Math.min(90, 75 / Math.abs(Rc) * 180 / Math.PI);
         const rot = (deg, x0, y0) => { const t = deg * Math.PI / 180, dx = x0 - px, dy = y0 - py; return [px + dx * Math.cos(t) - dy * Math.sin(t), py + dx * Math.sin(t) + dy * Math.cos(t)]; };
         [-half, half].forEach(dx => {
           const x0 = ox + dx, rr = Math.abs(x0 - px);
           if (rr < 4) { d += `M${x0 - 0.1} ${oy} L${x0 + 0.1} ${oy} `; return; }   // 這個輪子幾乎不動
-          const pts = []; for (let k = 0; k <= 24; k++) pts.push(rot(cw * phi * k / 24, x0, oy));
+          const N = phi > 180 ? 72 : 24, pts = []; for (let k = 0; k <= N; k++) pts.push(rot(cw * (phi - (phi > 180 ? 14 : 0)) * k / N, x0, oy));
           d += 'M' + pts.map(q => q.map(n => n.toFixed(1)).join(' ')).join(' L') + ' ';
-          const [ax, ay] = pts[22], [bx, by] = pts[24], L = Math.hypot(bx - ax, by - ay) || 1;
+          const [ax, ay] = pts[pts.length - 3], [bx, by] = pts[pts.length - 1], L = Math.hypot(bx - ax, by - ay) || 1;
           head += arrowAt(bx, by, (bx - ax) / L, (by - ay) / L);
         });
-        ghosts = `<g transform="rotate(${cw * phi} ${px} ${py})">${robotSvg(dk, WL, WR, 1, false, true)}</g>`;
+        ghosts = phi >= 360 ? '' : `<g transform="rotate(${cw * phi} ${px} ${py})">${robotSvg(dk, WL, WR, 1, false, true)}</g>`;
         anim = t => `rotate(${cw * phi * t} ${px} ${py})`;
         if (Math.abs(Rc) < 6) {   // 原地打轉：外面再加一個大圓弧箭頭，方向比較清楚
           const r0 = 42, a0 = -90 - cw * 10, a1 = -90 + cw * 100, t0 = a0 * Math.PI / 180, t1 = a1 * Math.PI / 180;
@@ -1483,7 +1485,7 @@ class SteerField extends Blockly.FieldNumber {
       const tight = Math.abs(vL - vR) > 1e-6 && Math.abs(half * (vL + vR) / (vL - vR)) < 30;
       panel.querySelector('.scene').setAttribute('transform', tight ? 'translate(86 100) scale(1.15) translate(-86 -108)' : '');
       panel.querySelector('.ghosts').innerHTML = ghosts;
-      this.anim_ = anim;
+      this.anim_ = anim; this.animLong_ = /rotate\(-?360 /.test(anim(1));
       panel.querySelector('.pivot').innerHTML = pivot;
       panel.querySelector('.trail').setAttribute('d', d);
       panel.querySelector('.trailhead').setAttribute('d', head);
@@ -1499,7 +1501,7 @@ class SteerField extends Blockly.FieldNumber {
     const t0 = performance.now();
     const tick = now => {
       if (!panel.isConnected) return;
-      const T = 1800, P = 700, k = ((now - t0) % (T + P)) / T, t = Math.min(1, k);
+      const T = this.animLong_ ? 3200 : 1800, P = 700, k = ((now - t0) % (T + P)) / T, t = Math.min(1, k);
       const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;   // 慢慢開始、慢慢停
       const m = panel.querySelector('.mover'); if (m && this.anim_) m.setAttribute('transform', still ? '' : this.anim_(e));
       requestAnimationFrame(tick);
