@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.67">
+<meta name="app-version" content="2026.12.10.68">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -398,6 +398,24 @@
   .pianopanel .bk { position: absolute; top: 0; width: 16px; height: 68px; background: #23262f !important; border-radius: 0 0 5px 5px !important; z-index: 1; }
   .pianopanel .bk.on { background: #ffcf00 !important; }
   .pianopanel .wk:hover:not(.on) { background: #f0eaff !important; } .pianopanel .bk:hover:not(.on) { background: #444 !important; }
+  .melpanel { padding: 12px 14px; color: #fff; width: 532px; }
+  .melpanel .pianopanel { padding: 0; margin-top: 10px; }
+  .melhead { display: flex; gap: 10px; align-items: center; }
+  .melname { flex: 1; font: inherit; font-size: 15px; font-weight: 800; padding: 6px 12px; border-radius: 999px; border: none; outline: none; color: #4a1d4a; background: #fff; }
+  .melhead .preset { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: none; background: rgba(255,255,255,.18); color: #fff; }
+  .melhead .preset option { color: #222; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; min-height: 40px; max-height: 96px; overflow-y: auto; padding: 6px; border-radius: 10px; background: rgba(0,0,0,.18); }
+  .chips .empty { font-size: 13px; opacity: .75; padding: 6px; }
+  .chips .chip { background: #fff !important; color: #6b2a6b; border-radius: 8px !important; padding: 3px 7px !important; font-size: 12.5px; font-weight: 800; line-height: 1.15; text-align: center; }
+  .chips .chip small { display: block; font-size: 9.5px; font-weight: 600; color: #9a6a9a; }
+  .chips .chip:hover { background: #ffe1e1 !important; text-decoration: line-through; }
+  .meltools { display: flex; gap: 6px; align-items: center; margin-top: 10px; font-size: 12.5px; }
+  .meltools .lab { opacity: .8; }
+  .meltools .grow { flex: 1; }
+  .meltools button { background: rgba(255,255,255,.16) !important; color: #fff; border-radius: 999px !important; padding: 5px 10px !important; font-size: 12.5px; font-weight: 700; }
+  .meltools button:hover { background: rgba(255,255,255,.28) !important; }
+  .meltools .beat.on { background: #fff !important; color: #6b2a6b; }
+  .meltools .play { background: #ffe066 !important; color: #5a3a00; }
   .pianonow { text-align: center; margin-top: 8px; font-size: 14px; font-weight: 800; }
   .steerpanel { display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px 12px; color: #fff; }
   .steercol { width: 172px; } .carcol { width: 180px; border-left: 1px solid rgba(255,255,255,.25); padding-left: 12px; }
@@ -822,6 +840,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.68', '聲音：「播放兒歌」改成「播放旋律」，可以用鋼琴自己排音、也能從兒歌開始改；拿掉音量積木（固定 100%）'],
   ['2026.12.10.67', '音量改回直接照積木上的 %（實測低音量也有聲音，只是主機喇叭本來就小聲）'],
   ['2026.12.10.66', '積木抽屜裡的回報積木（例如「A 位置」）跟上面的積木左邊對齊'],
   ['2026.12.10.65', '音量調低時主機不會完全沒聲音（1%～100% 對應主機 30～100）'],
@@ -1255,7 +1274,7 @@ const ICON = {
 const BLOCK_ICON = {
   mot_run_for: 'motor', mot_goto: 'motor', mot_start: 'motor', mot_stop: 'motor', mot_speed: 'motor', mot_pos: 'motor',
   mv_pair: 'move', mv_for: 'move', mv_steer_for: 'move', mv_steer_start: 'move', mv_start: 'move', mv_stop: 'move', mv_speed: 'move',
-  lt_show_for: 'hub', lt_show: 'hub', lt_write: 'hub', lt_clear: 'hub', lt_pixel: 'hub', lt_center: 'hub', snd_beep: 'hub', snd_beep_start: 'hub', snd_stop: 'hub', snd_song: 'hub', snd_vol_set: 'hub', snd_vol_change: 'hub', snd_vol: 'hub', snd_say: 'pc', snd_say_wait: 'pc',
+  lt_show_for: 'hub', lt_show: 'hub', lt_write: 'hub', lt_clear: 'hub', lt_pixel: 'hub', lt_center: 'hub', snd_beep: 'hub', snd_beep_start: 'hub', snd_stop: 'hub', snd_song: 'hub', snd_melody: 'hub', snd_vol_set: 'hub', snd_vol_change: 'hub', snd_vol: 'hub', snd_say: 'pc', snd_say_wait: 'pc',
   evt_start: 'start', evt_button: 'hub', evt_color: 'color', evt_distance: 'distance', evt_force: 'force',
   sen_color_is: 'color', sen_reflect: 'color', sen_force: 'force', sen_distance: 'distance', sen_button: 'hub', sen_tilt: 'hub', sen_reset_yaw: 'hub',
 };
@@ -1719,6 +1738,81 @@ class NoteField extends Blockly.FieldNumber {
   }
 }
 Blockly.fieldRegistry.register('field_note', NoteField);
+// ---- 旋律：自己用鋼琴一個音一個音排出來，存在積木裡（也可以從兒歌開始改）----
+// 值的格式：「名稱|音符:拍數 音符:拍數 …」，音符 0 是休止符
+const BEAT_MS = 420;
+const MELODY_DEFAULT = '我的旋律|60:1 62:1 64:1 60:1';
+const parseMelody = v => { const [name, notes] = String(v || MELODY_DEFAULT).split('|'); return { name: name || '我的旋律', notes: (notes || '').trim() ? notes.trim().split(/\s+/).map(x => x.split(':').map(Number)) : [] }; };
+const melodyStr = (name, notes) => `${String(name || '我的旋律').replace(/[|]/g, '')}|${notes.map(([n, d]) => `${n}:${d}`).join(' ')}`;
+const noteName = n => (n === 0 ? '休止' : `${{ 3: '低', 4: '', 5: '高' }[Math.floor(n / 12) - 1] ?? ''}${SOLFA[((n % 12) + 12) % 12]}`);
+let _seq = [];
+function playMelody(notes) {
+  try {
+    _actx = _actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (_actx.state !== 'running') _actx.resume();
+    _seq.forEach(x => { try { x.stop(); } catch (_) {} }); _seq = [];
+    let t = _actx.currentTime + 0.05;
+    notes.forEach(([n, d]) => {
+      const dur = d * BEAT_MS / 1000;
+      if (n > 0) {
+        const o = _actx.createOscillator(), g = _actx.createGain(), f = _actx.createBiquadFilter();
+        o.type = 'square'; o.frequency.value = 440 * Math.pow(2, (n - 69) / 12);
+        f.type = 'lowpass'; f.frequency.value = Math.min(2600, o.frequency.value * 4); f.Q.value = 0.5;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.01); g.gain.setValueAtTime(0.18, t + Math.max(0.02, dur - 0.06)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur - 0.02);
+        o.connect(f).connect(g).connect(_actx.destination); o.start(t); o.stop(t + dur); _seq.push(o);
+      }
+      t += dur;
+    });
+  } catch (_) {}
+}
+const PRESETS = [['小星星', 'star'], ['兩隻老虎', 'tiger'], ['小蜜蜂', 'bee'], ['生日快樂', 'bday']];
+class MelodyField extends PickField {
+  constructor(value, validator, config) {
+    super(function () { const v = (this && this.value_) || MELODY_DEFAULT; return [[`♪ ${parseMelody(v).name}`, v]]; }, validator, config);
+    if (value) this.setValue(value);
+  }
+  static fromJson(o) { return new this(o.value || MELODY_DEFAULT, undefined, o); }
+  getOptions() { const v = this.value_ || MELODY_DEFAULT; return [[`♪ ${parseMelody(v).name}`, v]]; }
+  doClassValidation_(v) { return typeof v === 'string' && v.includes('|') ? v : null; }
+  panelColours() { const c = darker(C.sound, 0.72); return [c, c]; }
+  buildPanel(panel) {
+    panel.classList.add('melpanel');
+    let { name, notes } = parseMelody(this.getValue());
+    if (this.beat == null) this.beat = 1;
+    const save = () => this.setValue(melodyStr(name, notes));
+    const W = 24, whites = [0, 2, 4, 5, 7, 9, 11], blacks = [[1, 0], [3, 1], [6, 3], [8, 4], [10, 5]];
+    const draw = () => {
+      let keys = '', heads = '';
+      [3, 4, 5].forEach((o, oi) => {
+        const base = (o + 1) * 12, x0 = oi * 7 * W;
+        heads += `<span class="octlab" style="left:${x0}px;width:${7 * W}px">${OCT_NAME[o]}</span>`;
+        keys += whites.map((k, i) => `<button class="wk" data-n="${base + k}" style="left:${x0 + i * W}px;width:${W - 2}px"><span>${SOLFA[k]}</span></button>`).join('');
+        keys += blacks.map(([k, i]) => `<button class="bk" data-n="${base + k}" style="left:${x0 + i * W + W - 8}px"></button>`).join('');
+      });
+      const chips = notes.length ? notes.map(([n, d], i) => `<button class="chip" data-i="${i}" title="點一下刪掉這個音">${noteName(n)}<small>${d === 0.5 ? '半拍' : d + ' 拍'}</small></button>`).join('') : '<span class="empty">按下面的琴鍵，一個一個把音加進來</span>';
+      panel.innerHTML = `<div class="melhead"><input class="melname" value="${name.replace(/"/g, '&quot;')}" maxlength="12" aria-label="旋律名稱"><select class="preset" aria-label="從兒歌開始"><option value="">從兒歌開始…</option>${PRESETS.map(([t, k]) => `<option value="${k}">${t}</option>`).join('')}</select></div>`
+        + `<div class="chips">${chips}</div>`
+        + `<div class="meltools"><span class="lab">每個音</span>${[[0.5, '半拍'], [1, '1 拍'], [2, '2 拍']].map(([b, t]) => `<button class="beat${this.beat === b ? ' on' : ''}" data-b="${b}">${t}</button>`).join('')}<button class="rest">加休止</button><span class="grow"></span><button class="undo">刪最後一個</button><button class="clear">清空</button><button class="play">▶ 試聽</button></div>`
+        + `<div class="pianopanel"><div class="octheads" style="width:${21 * W}px">${heads}</div><div class="keys" style="width:${21 * W}px">${keys}</div></div>`;
+      const nm = panel.querySelector('.melname');
+      nm.addEventListener('input', () => { name = nm.value.trim() || '我的旋律'; save(); });
+      nm.addEventListener('keydown', e => e.stopPropagation());
+      panel.querySelector('.preset').onchange = e => { const k = e.target.value; if (!k) return; notes = SONGS[k].map(x => x.slice()); name = PRESETS.find(p => p[1] === k)[0]; save(); draw(); };
+      panel.querySelectorAll('.wk, .bk').forEach(k => k.addEventListener('pointerdown', ev => {
+        ev.preventDefault(); const n = +k.dataset.n; previewNote(n, Math.min(0.5, this.beat * BEAT_MS / 1000)); notes.push([n, this.beat]); save(); draw();
+        const c = panel.querySelector('.chips'); c.scrollTop = c.scrollHeight;
+      }));
+      panel.querySelectorAll('.beat').forEach(b => b.onclick = () => { this.beat = +b.dataset.b; draw(); });
+      panel.querySelector('.rest').onclick = () => { notes.push([0, this.beat]); save(); draw(); };
+      panel.querySelector('.undo').onclick = () => { notes.pop(); save(); draw(); };
+      panel.querySelector('.clear').onclick = () => { notes = []; save(); draw(); };
+      panel.querySelector('.play').onclick = () => playMelody(notes);
+      panel.querySelectorAll('.chip').forEach(c => c.onclick = () => { notes.splice(+c.dataset.i, 1); save(); draw(); });
+    };
+    draw();
+  }
+}
+Blockly.fieldRegistry.register('field_melody', MelodyField);
 const ip = (name, options) => ({ type: 'field_iconpick', name, options });
 const MOVE_DIR = [[glyphOpt('up', '前進'), 'F'], [glyphOpt('down', '後退'), 'B']];
 const ROT_DIR = [[glyphOpt('cw', '順時針'), '1'], [glyphOpt('ccw', '逆時針'), '-1']];
@@ -1752,6 +1846,7 @@ Blockly.common.defineBlocksWithJsonArray([
   stmt({ type: 'snd_beep_start', message0: '開始播放音符 %1', args0: [num('NOTE')] }, C.sound),
   stmt({ type: 'snd_stop', message0: '停止所有聲音' }, C.sound),
   stmt({ type: 'snd_song', message0: '播放兒歌 %1 直到完成', args0: [dd('SONG', [['小星星', 'star'], ['兩隻老虎', 'tiger'], ['小蜜蜂', 'bee'], ['生日快樂', 'bday']])] }, C.sound),
+  stmt({ type: 'snd_melody', message0: '播放旋律 %1 直到完成', args0: [{ type: 'field_melody', name: 'MEL' }] }, C.sound),
   stmt({ type: 'snd_vol_set', message0: '將音量設為 %1 %%', args0: [num('V')] }, C.sound),
   stmt({ type: 'snd_vol_change', message0: '將音量改變 %1', args0: [num('V')] }, C.sound),
   rep({ type: 'snd_vol', message0: '音量' }, C.sound),
@@ -1870,6 +1965,10 @@ const SONGS = {
 F['snd_song'] = b => { need.add('sound'); need.add('snd'); need.add('runloop');
   const notes = SONGS[b.getFieldValue('SONG')].map(([n, d]) => `(${n}, ${d})`).join(', ');
   return `for _n, _d in [${notes}]:\n    await sound.beep(_hz(_n), int(_d * 420) - 30, _hv())\n    await runloop.sleep_ms(30)\n`; };
+F['snd_melody'] = b => { need.add('sound'); need.add('snd'); need.add('runloop');
+  const notes = parseMelody(b.getFieldValue('MEL')).notes.map(([n, d]) => `(${n | 0}, ${+d || 1})`).join(', ');
+  if (!notes) return '';
+  return `for _n, _d in [${notes}]:\n    if _n > 0:\n        await sound.beep(_hz(_n), int(_d * ${BEAT_MS}) - 30, _hv())\n        await runloop.sleep_ms(30)\n    else:\n        await runloop.sleep_ms(int(_d * ${BEAT_MS}))\n`; };
 F['snd_vol_set'] = b => { need.add('snd'); return `_vol[0] = max(0, min(100, int(${V(b, 'V', '100')})))\n`; };
 F['snd_vol_change'] = b => { need.add('snd'); return `_vol[0] = max(0, min(100, _vol[0] + int(${V(b, 'V', '-10')})))\n`; };
 F['snd_vol'] = () => { need.add('snd'); return ['_vol[0]', O.MEMBER]; };
@@ -1983,7 +2082,7 @@ const toolbox = {
     { kind: 'category', name: '馬達', colour: C.motor, contents: [L('馬達'), S('mot_run_for', { N: n(1) }), S('mot_goto', { N: n(0) }), S('mot_start'), S('mot_stop'), S('mot_speed', { N: n(75) }), S('mot_pos')] },
     { kind: 'category', name: '移動', colour: C.move, contents: [L('移動'), S('mv_for', { N: n(10) }), S('mv_start'), S('mv_steer_for', { N: n(10) }), S('mv_steer_start'), S('mv_stop'), S('mv_speed', { N: n(50) }), S('mv_pair')] },
     { kind: 'category', name: '燈光', colour: C.light, contents: [L('燈光'), S('lt_show_for', { N: n(2) }), S('lt_show'), S('lt_write', { T: txt('Hello') }), S('lt_clear'), S('lt_pixel', { X: n(1), Y: n(1), B: n(100) }), S('lt_center')] },
-    { kind: 'category', name: '聲音', colour: C.sound, contents: [L('聲音'), S('snd_beep', { NOTE: note(60), S: n(0.2) }), S('snd_beep_start', { NOTE: note(60) }), S('snd_stop'), S('snd_song'), S('snd_vol_set', { V: n(100) }), S('snd_vol_change', { V: n(-10) }), S('snd_vol'), S('snd_say', { T: txt('你好') }), S('snd_say_wait', { T: txt('你好') })] },
+    { kind: 'category', name: '聲音', colour: C.sound, contents: [L('聲音'), S('snd_beep', { NOTE: note(60), S: n(0.2) }), S('snd_beep_start', { NOTE: note(60) }), S('snd_stop'), S('snd_melody'), S('snd_say', { T: txt('你好') }), S('snd_say_wait', { T: txt('你好') })] },
     { kind: 'category', name: '事件', colour: C.event, contents: [L('事件'), S('evt_start'), S('evt_button'), S('evt_color'), S('evt_distance', { N: n(10) }), S('evt_force')] },
     { kind: 'category', name: '控制', colour: C.control, contents: [L('控制'), S('ctl_wait', { S: n(1) }), S('ctl_repeat', { N: n(10) }), S('ctl_forever'), S('ctl_if'), S('ctl_ifelse'), S('ctl_wait_until'), S('ctl_until'), S('ctl_stop_others'), S('ctl_stop')] },
     { kind: 'category', name: '感測器', colour: C.sensor, contents: [L('感測器'), S('sen_color_is'), S('sen_reflect'), S('sen_force'), S('sen_distance'), S('sen_button'), S('sen_tilt'), S('sen_reset_yaw'), S('sen_timer'), S('sen_reset_timer')] },
@@ -2410,6 +2509,10 @@ function migrate(json) {
     if (Array.isArray(o)) { o.forEach(walk); return; }
     if (!o || typeof o !== 'object') return;
     if (o.type === 'text' && o.fields && 'TEXT' in o.fields) o.type = 'txt';
+    if (o.type === 'snd_song' && o.fields && o.fields.SONG && typeof SONGS !== 'undefined' && SONGS[o.fields.SONG]) {
+      const t = { star: '小星星', tiger: '兩隻老虎', bee: '小蜜蜂', bday: '生日快樂' }[o.fields.SONG];
+      o.type = 'snd_melody'; o.fields = { MEL: melodyStr(t, SONGS[o.fields.SONG]) };
+    }
     if (o.type === 'mv_pair' && o.fields && 'L' in o.fields) { o.fields = { PAIR: `${o.fields.L}+${o.fields.R}` }; }
     if ((o.type === 'mv_for' || o.type === 'mv_start') && o.fields && (o.fields.DIR === 'L' || o.fields.DIR === 'R')) {
       o.type = o.type === 'mv_for' ? 'mv_steer_for' : 'mv_steer_start';
