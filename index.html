@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1940">
+<meta name="app-version" content="2026.12.10.24">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -627,6 +627,8 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.24', '版本號改成日期加當天第幾版'],
   ['2026.12.10-1940', '主機資訊頁加「主機裡的程式」和重新命名；畫布左上角顯示接了哪些裝置（可收起）'],
   ['2026.12.10-1935', '格子卡片顯示哪幾格有程式（借用第 19 格查詢，可選格子改成 0～18）'],
   ['2026.12.10-1930', '主機狀態加測試按鈕：上傳小程式到第 19 格，讓主機列出儲存的資料夾'],
