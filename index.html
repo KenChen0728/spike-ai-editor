@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1833">
+<meta name="app-version" content="2026.12.10-1836">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -472,6 +472,7 @@ renderSlot(0);
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1836', '積木跑完程式不會自己結束，跟 SPIKE 官方一樣要按停止'],
   ['2026.12.10-1833', '積木抽屜固定大小、不跟著縮放；拿掉收起積木區按鈕'],
   ['2026.12.10-1830', '拿掉畫面上的更新紀錄，只顯示版本號'],
   ['2026.12.10-1828', '打開時積木會擺在作品名稱下方，不會被「連線」鈕蓋住'],
@@ -905,7 +906,9 @@ function generatePython(ws) {
   head += `\n_t0 = [time.ticks_ms()]\n_spd = {}\n_mvspd = [50]\ndef _v(p, sign):\n    return int(_spd.get(p, 75) * 10 * sign)\ndef _mv(sign):\n    return int(_mvspd[0] * 10 * sign)\n`;
   if (need.has('distance_sensor')) head += `def _cm(p):\n    d = distance_sensor.distance(p)\n    return 999 if d < 0 else d / 10\n`;
   if (need.has('motor_pair')) head += `def _pair(l, r):\n    try:\n        motor_pair.unpair(motor_pair.PAIR_1)\n    except Exception:\n        pass\n    motor_pair.pair(motor_pair.PAIR_1, l, r)\n_pair(port.A, port.B)\n`;
-  const tail = tasks.length ? `runloop.run(${tasks.map(t => t + '()').join(', ')})\n` : '# 沒有任何「當…」開頭的積木，程式不會做事\n';
+  // 跟 SPIKE 官方一樣：積木跑完程式不會自己結束，要按停止才結束
+  const keep = `async def _keep_running():\n    while True:\n        await runloop.sleep_ms(1000)\n\n`;
+  const tail = tasks.length ? keep + `runloop.run(${tasks.map(t => t + '()').join(', ')}, _keep_running())\n` : '# 沒有任何「當…」開頭的積木，程式不會做事\n';
   return { code: head + '\n' + user + '\n' + tail, count: tasks.length };
 }
 
