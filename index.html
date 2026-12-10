@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.69">
+<meta name="app-version" content="2026.12.10.70">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -842,6 +842,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.70', '旋律試聽：按清空、刪除、換兒歌或關掉面板都會停；播放時按鈕變「停止」'],
   ['2026.12.10.69', '旋律編輯器：音符改成彩色音條（高低＝音高、長短＝拍數），整段縮放不用捲動'],
   ['2026.12.10.68', '聲音：「播放兒歌」改成「播放旋律」，可以用鋼琴自己排音、也能從兒歌開始改；拿掉音量積木（固定 100%）'],
   ['2026.12.10.67', '音量改回直接照積木上的 %（實測低音量也有聲音，只是主機喇叭本來就小聲）'],
@@ -1319,6 +1320,7 @@ const panelBg = c => ({ '#9966ff': '#691ff0' }[c.toLowerCase()] || darker(c, 0.7
 
 class PickField extends Blockly.FieldDropdown {
   showEditor_() {
+    stopMelody();
     const block = this.getSourceBlock();
     const col = block ? block.getColour() : '#888888';
     Blockly.DropDownDiv.clearContent();
@@ -1328,7 +1330,7 @@ class PickField extends Blockly.FieldDropdown {
     Blockly.DropDownDiv.getContentDiv().appendChild(panel);
     const [bg, border] = this.panelColours(col);
     Blockly.DropDownDiv.setColour(bg, border);
-    Blockly.DropDownDiv.showPositionedByField(this, () => {});
+    Blockly.DropDownDiv.showPositionedByField(this, () => stopMelody());
   }
   panelColours(col) { const b = panelBg(col); return [b, b]; }
   choose(v) { this.setValue(v); Blockly.DropDownDiv.hideIfOwner(this, true); }
@@ -1748,12 +1750,15 @@ const MELODY_DEFAULT = '我的旋律|60:1 62:1 64:1 60:1';
 const parseMelody = v => { const [name, notes] = String(v || MELODY_DEFAULT).split('|'); return { name: name || '我的旋律', notes: (notes || '').trim() ? notes.trim().split(/\s+/).map(x => x.split(':').map(Number)) : [] }; };
 const melodyStr = (name, notes) => `${String(name || '我的旋律').replace(/[|]/g, '')}|${notes.map(([n, d]) => `${n}:${d}`).join(' ')}`;
 const noteName = n => (n === 0 ? '休止' : `${{ 3: '低', 4: '', 5: '高' }[Math.floor(n / 12) - 1] ?? ''}${SOLFA[((n % 12) + 12) % 12]}`);
-let _seq = [];
+let _seq = [], _seqEnd = 0;
+// 停掉正在試聽的旋律（已經排好的音全部取消）
+function stopMelody() { _seq.forEach(x => { try { x.stop(); } catch (_) {} }); _seq = []; _seqEnd = 0; }
+const melodyPlaying = () => _actx && _seq.length && _actx.currentTime < _seqEnd;
 function playMelody(notes) {
   try {
     _actx = _actx || new (window.AudioContext || window.webkitAudioContext)();
     if (_actx.state !== 'running') _actx.resume();
-    _seq.forEach(x => { try { x.stop(); } catch (_) {} }); _seq = [];
+    stopMelody();
     let t = _actx.currentTime + 0.05;
     notes.forEach(([n, d]) => {
       const dur = d * BEAT_MS / 1000;
@@ -1766,6 +1771,7 @@ function playMelody(notes) {
       }
       t += dur;
     });
+    _seqEnd = t;
   } catch (_) {}
 }
 const NOTE_COLOR = ['#e53935', '#9e9e9e', '#fb8c00', '#9e9e9e', '#fdd835', '#43a047', '#9e9e9e', '#29b6f6', '#9e9e9e', '#3949ab', '#9e9e9e', '#8e24aa'];
@@ -1809,21 +1815,25 @@ class MelodyField extends PickField {
       const chips = `<svg class="roll" viewBox="0 0 ${RW} ${RH}" width="${RW}" height="${RH}">${bars}</svg><div class="rollinfo">${notes.length ? `${notes.length} 個音，大約 ${secs} 秒。點色條可以刪掉那個音` : '按下面的琴鍵，一個一個把音加進來'}</div>`;
       panel.innerHTML = `<div class="melhead"><input class="melname" value="${name.replace(/"/g, '&quot;')}" maxlength="12" aria-label="旋律名稱"><select class="preset" aria-label="從兒歌開始"><option value="">從兒歌開始…</option>${PRESETS.map(([t, k]) => `<option value="${k}">${t}</option>`).join('')}</select></div>`
         + `<div class="chips">${chips}</div>`
-        + `<div class="meltools"><span class="lab">每個音</span>${[[0.5, '半拍'], [1, '1 拍'], [2, '2 拍']].map(([b, t]) => `<button class="beat${this.beat === b ? ' on' : ''}" data-b="${b}">${t}</button>`).join('')}<button class="rest">加休止</button><span class="grow"></span><button class="undo">刪最後一個</button><button class="clear">清空</button><button class="play">▶ 試聽</button></div>`
+        + `<div class="meltools"><span class="lab">每個音</span>${[[0.5, '半拍'], [1, '1 拍'], [2, '2 拍']].map(([b, t]) => `<button class="beat${this.beat === b ? ' on' : ''}" data-b="${b}">${t}</button>`).join('')}<button class="rest">加休止</button><span class="grow"></span><button class="undo">刪最後一個</button><button class="clear">清空</button><button class="play">${melodyPlaying() ? '■ 停止' : '▶ 試聽'}</button></div>`
         + `<div class="pianopanel"><div class="octheads" style="width:${21 * W}px">${heads}</div><div class="keys" style="width:${21 * W}px">${keys}</div></div>`;
       const nm = panel.querySelector('.melname');
       nm.addEventListener('input', () => { name = nm.value.trim() || '我的旋律'; save(); });
       nm.addEventListener('keydown', e => e.stopPropagation());
-      panel.querySelector('.preset').onchange = e => { const k = e.target.value; if (!k) return; notes = SONGS[k].map(x => x.slice()); name = PRESETS.find(p => p[1] === k)[0]; save(); draw(); };
+      panel.querySelector('.preset').onchange = e => { const k = e.target.value; if (!k) return; stopMelody(); notes = SONGS[k].map(x => x.slice()); name = PRESETS.find(p => p[1] === k)[0]; save(); draw(); };
       panel.querySelectorAll('.wk, .bk').forEach(k => k.addEventListener('pointerdown', ev => {
         ev.preventDefault(); const n = +k.dataset.n; previewNote(n, Math.min(0.5, this.beat * BEAT_MS / 1000)); notes.push([n, this.beat]); save(); draw();
       }));
       panel.querySelectorAll('.beat').forEach(b => b.onclick = () => { this.beat = +b.dataset.b; draw(); });
       panel.querySelector('.rest').onclick = () => { notes.push([0, this.beat]); save(); draw(); };
-      panel.querySelector('.undo').onclick = () => { notes.pop(); save(); draw(); };
-      panel.querySelector('.clear').onclick = () => { notes = []; save(); draw(); };
-      panel.querySelector('.play').onclick = () => playMelody(notes);
-      panel.querySelectorAll('.bar').forEach(c => c.addEventListener('pointerdown', ev => { ev.preventDefault(); notes.splice(+c.dataset.i, 1); save(); draw(); }));
+      panel.querySelector('.undo').onclick = () => { stopMelody(); notes.pop(); save(); draw(); };
+      panel.querySelector('.clear').onclick = () => { stopMelody(); notes = []; save(); draw(); };
+      panel.querySelector('.play').onclick = () => {
+        if (melodyPlaying()) { stopMelody(); draw(); return; }
+        playMelody(notes); draw();
+        clearTimeout(this.playT); this.playT = setTimeout(() => { if (panel.isConnected) draw(); }, (_seqEnd - _actx.currentTime) * 1000 + 100);   // 播完把按鈕換回「試聽」
+      };
+      panel.querySelectorAll('.bar').forEach(c => c.addEventListener('pointerdown', ev => { ev.preventDefault(); stopMelody(); notes.splice(+c.dataset.i, 1); save(); draw(); }));
     };
     draw();
   }
