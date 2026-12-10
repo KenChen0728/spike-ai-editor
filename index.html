@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.57">
+<meta name="app-version" content="2026.12.10.58">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -820,6 +820,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.58', '鋼琴試聽長度改成跟積木上的秒數一樣（沒有的話 0.8 秒）'],
   ['2026.12.10.57', '鋼琴鍵盤試聽：按下就響，修正沒有聲音的問題'],
   ['2026.12.10.56', '聲音：嗶聲改成「播放音符」，點開是鋼琴鍵盤；新增開始播放音符、兒歌、音量、電腦說話'],
   ['2026.12.10.55', '點陣位置的座標數字改成滑鼠移上去才顯示'],
@@ -1659,14 +1660,14 @@ Blockly.fieldRegistry.register('field_xypick', XYPickField);
 const SOLFA = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
 const OCT_NAME = { 3: '低音', 4: '中音', 5: '高音' };
 let _actx = null;
-function previewNote(n) {
+function previewNote(n, dur = 0.8) {
   try {
     _actx = _actx || new (window.AudioContext || window.webkitAudioContext)();
     if (_actx.state !== 'running') _actx.resume();   // 瀏覽器可能先把聲音暫停，要在點擊時叫醒
     const o = _actx.createOscillator(), g = _actx.createGain(), t = _actx.currentTime + 0.03;
     o.type = 'triangle'; o.frequency.value = 440 * Math.pow(2, (n - 69) / 12);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
-    o.connect(g).connect(_actx.destination); o.start(t); o.stop(t + 0.5);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.02); g.gain.setValueAtTime(0.4, t + Math.max(0.05, dur - 0.12)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(_actx.destination); o.start(t); o.stop(t + dur + 0.05);
   } catch (_) {}
 }
 class NoteField extends Blockly.FieldNumber {
@@ -1687,7 +1688,10 @@ class NoteField extends Blockly.FieldNumber {
       panel.innerHTML = `<div class="pianohead"><button class="oct" data-d="-1" ${this.oct <= 3 ? 'disabled' : ''} aria-label="低一組">◀</button><b>${OCT_NAME[this.oct]}</b><button class="oct" data-d="1" ${this.oct >= 5 ? 'disabled' : ''} aria-label="高一組">▶</button></div><div class="keys">${keys}</div><div class="pianonow">${SOLFA[((v % 12) + 12) % 12]}（${v}）</div>`;
       panel.querySelectorAll('.wk, .bk').forEach(k => k.addEventListener('pointerdown', ev => {
         ev.preventDefault(); ev.stopPropagation();
-        const n = +k.dataset.n; previewNote(n); this.setValue(n); if (this.htmlInput_) this.htmlInput_.value = String(n); draw();
+        // 試聽長度：跟積木上「持續 幾 秒」一樣（0.3～2 秒），沒有的話 0.8 秒
+        const par = block && block.getParent(), sb = par && par.type === 'snd_beep' && numIn(par, 'S');
+        const dur = sb ? Math.max(0.3, Math.min(2, +sb.getFieldValue('NUM') || 0.8)) : 0.8;
+        const n = +k.dataset.n; previewNote(n, dur); this.setValue(n); if (this.htmlInput_) this.htmlInput_.value = String(n); draw();
       }));
       panel.querySelectorAll('.oct').forEach(b => b.onclick = () => { this.oct = Math.max(3, Math.min(5, this.oct + +b.dataset.d)); draw(); });
     };
