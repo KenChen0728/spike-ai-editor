@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1830">
+<meta name="app-version" content="2026.12.10-1833">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -62,8 +62,6 @@
   #blocklyDiv { position: absolute; inset: 0; z-index: 1; }
   .canvaswrap { background: #f5f6f8; }
   .canvaswrap.flyout-open .hubbtn, .canvaswrap.flyout-open .viewbar { opacity: 0; pointer-events: none; }
-  .canvaswrap.palette-hidden .hubbtn, .canvaswrap.palette-hidden .viewbar { left: 24px; }
-  .canvaswrap.palette-hidden .watermark { left: 24px; }
   .blocklySvg { background-color: transparent !important; }
 
   /* 連線泡泡（左上，跟 SPIKE App 同位置） */
@@ -354,7 +352,6 @@
       <span class="sep"></span>
       <button id="vUndo" data-tip="復原" aria-label="復原"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
       <button id="vRedo" data-tip="重做" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
-      <button id="vPalette" data-tip="收起積木區" aria-label="收起積木區"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg></button>
     </div>
     <div class="deletezone" id="deleteZone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg></div>
     <div class="trashhint" id="trashHint" hidden>要刪除積木：拖回左邊的積木區放開</div>
@@ -475,6 +472,7 @@ renderSlot(0);
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1833', '積木抽屜固定大小、不跟著縮放；拿掉收起積木區按鈕'],
   ['2026.12.10-1830', '拿掉畫面上的更新紀錄，只顯示版本號'],
   ['2026.12.10-1828', '打開時積木會擺在作品名稱下方，不會被「連線」鈕蓋住'],
   ['2026.12.10-1825', '加入版本顯示和更新紀錄；有新版本時上方會提醒重新整理'],
@@ -968,6 +966,9 @@ const THEME = Blockly.Theme.defineTheme('spikeAi', {
     scrollbarColour: '#cfd3da', scrollbarOpacity: 0.8, insertionMarkerColour: '#23262f', insertionMarkerOpacity: 0.25,
   },
 });
+// 左邊拉出來的積木抽屜固定大小，不跟著積木區縮放
+const FLYOUT_SCALE = 0.9;
+Blockly.VerticalFlyout.prototype.getFlyoutScale = function () { return FLYOUT_SCALE; };
 const ws = Blockly.inject('blocklyDiv', {
   toolbox, theme: THEME, renderer: 'spike', trashcan: false,
   media: 'https://cdn.jsdelivr.net/npm/blockly@11/media/',
@@ -998,17 +999,10 @@ function setDeleteZone(on) {
 // 作品名稱淡淡地印在積木區左上（SPIKE App 的樣子）
 const syncName = () => { $('watermark').textContent = $('projName').value.trim() || '未命名作品'; };
 $('projName').addEventListener('input', syncName);
+document.querySelectorAll('.viewbar button').forEach(b => b.addEventListener('click', e => { if (e.detail) b.blur(); }));
 $('vIn').onclick = () => ws.zoomCenter(1);
 $('vOut').onclick = () => ws.zoomCenter(-1);
 $('vFit').onclick = () => { if (ws.getTopBlocks(false).length) ws.zoomToFit(); else { ws.setScale(1.0); ws.scrollCenter(); } };
-$('vPalette').onclick = () => {
-  const tb = ws.getToolbox(), show = !tb.isVisible();
-  tb.setVisible(show); if (!show) tb.clearSelection();
-  $('vPalette').classList.toggle('flip', !show);
-  const tip = show ? '收起積木區' : '打開積木區'; $('vPalette').dataset.tip = tip; $('vPalette').setAttribute('aria-label', tip);
-  document.querySelector('.canvaswrap').classList.toggle('palette-hidden', !show);
-  setTimeout(() => Blockly.svgResize(ws), 0);
-};
 $('vUndo').onclick = () => ws.undo(false);
 $('vRedo').onclick = () => ws.undo(true);
 // 拖曳積木時提示怎麼刪除（SPIKE 也是拖回左邊刪除，不另外放垃圾桶）
