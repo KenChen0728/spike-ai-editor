@@ -47,7 +47,10 @@
   /* ---------- 主區 ---------- */
   .stage { flex: 1; display: flex; min-height: 0; }
   .canvaswrap { flex: 1; position: relative; min-width: 0; }
-  #blocklyDiv { position: absolute; inset: 0; }
+  #blocklyDiv { position: absolute; inset: 0; z-index: 1; }
+  .canvaswrap { background: #f5f6f8; }
+  .canvaswrap.flyout-open .hubbtn, .canvaswrap.flyout-open .viewbar { opacity: 0; pointer-events: none; }
+  .blocklySvg { background-color: transparent !important; }
 
   /* 連線泡泡（左上，跟 SPIKE App 同位置） */
   .hubbtn { position: absolute; top: 16px; left: 110px; z-index: 15; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; padding: 0; }
@@ -95,6 +98,7 @@
   .viewbar button:hover:not(:disabled) { background: #e9ebef; color: var(--ink); }
   .viewbar svg { width: 24px; height: 24px; }
   .viewbar .sep { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
+  .watermark { position: absolute; left: 106px; top: 104px; z-index: 0; pointer-events: none; font-size: 72px; font-weight: 900; color: rgba(35,38,47,.07); white-space: nowrap; max-width: calc(100% - 140px); overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
   .trashhint { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 15; background: var(--ink); color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; pointer-events: none; }
 
   /* 執行區（右下，跟 SPIKE App 同位置） */
@@ -239,6 +243,7 @@
 
 <div class="stage">
   <div class="canvaswrap">
+    <div class="watermark" id="watermark" aria-hidden="true">未命名作品</div>
     <div id="blocklyDiv"></div>
 
     <button class="hubbtn" id="hubBtn" aria-haspopup="dialog">
@@ -905,6 +910,9 @@ const ws = Blockly.inject('blocklyDiv', {
   move: { scrollbars: true, drag: true, wheel: false },
 });
 new ResizeObserver(() => Blockly.svgResize(ws)).observe($('blocklyDiv'));
+// 作品名稱淡淡地印在積木區左上（SPIKE App 的樣子）
+const syncName = () => { $('watermark').textContent = $('projName').value.trim() || '未命名作品'; };
+$('projName').addEventListener('input', syncName);
 $('vIn').onclick = () => ws.zoomCenter(1);
 $('vOut').onclick = () => ws.zoomCenter(-1);
 $('vFit').onclick = () => { ws.setScale(1.0); ws.scrollCenter(); };
@@ -912,6 +920,7 @@ $('vUndo').onclick = () => ws.undo(false);
 $('vRedo').onclick = () => ws.undo(true);
 // 拖曳積木時提示怎麼刪除（SPIKE 也是拖回左邊刪除，不另外放垃圾桶）
 ws.addChangeListener(e => {
+  if (e.type === Blockly.Events.TOOLBOX_ITEM_SELECT) document.querySelector('.canvaswrap').classList.toggle('flyout-open', !!e.newItem);
   if (e.type === Blockly.Events.BLOCK_DRAG) { $('trashHint').textContent = '要刪除積木：拖回左邊的積木區放開'; $('trashHint').hidden = !e.isStart; }
   $('vUndo').disabled = !ws.getUndoStack().length; $('vRedo').disabled = !ws.getRedoStack().length;
 });
@@ -1172,7 +1181,7 @@ $('fileOpen').onchange = async e => {
     classes = d.classes.map(c => ({ ...c, count: d.dataset[String(c.id)]?.shape[0] || 0 }));
     nextId = d.nextId || (Math.max(0, ...classes.map(c => c.id)) + 1);
     roi = d.roi || null; drawMode = false; setRoiUI();
-    if (d.name) $('projName').value = d.name;
+    if (d.name) { $('projName').value = d.name; syncName(); }
     renderClasses(); updateRecBtn();
     Blockly.serialization.workspaces.load(migrate(d.ws), ws);
     log(`已開啟專案（${classes.length} 類）`);
