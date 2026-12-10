@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.71">
+<meta name="app-version" content="2026.12.10.72">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -392,32 +392,33 @@
   .pianopanel { padding: 10px 14px 12px; color: #fff; }
   .pianopanel .keys { position: relative; height: 112px; }
   .octheads { position: relative; height: 20px; margin-bottom: 4px; }
-  .octlab { position: absolute; top: 0; text-align: center; font-size: 12.5px; font-weight: 800; color: rgba(255,255,255,.85); border-bottom: 2px solid rgba(255,255,255,.3); }
-  .pianopanel .wk { position: absolute; top: 0; height: 112px; background: #fff !important; border-radius: 0 0 7px 7px !important; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 7px !important; color: #555; font-size: 10px; font-weight: 700; }
+  .octlab { position: absolute; top: 0; text-align: center; font-size: 14px; font-weight: 800; color: rgba(255,255,255,.85); border-bottom: 2px solid rgba(255,255,255,.3); }
+  .pianopanel .wk { position: absolute; top: 0; height: 112px; background: #fff !important; border-radius: 0 0 7px 7px !important; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 7px !important; color: #555; font-size: 11px; font-weight: 700; }
   .pianopanel .wk.on { background: #ffe066 !important; }
   .pianopanel .bk { position: absolute; top: 0; width: 16px; height: 68px; background: #23262f !important; border-radius: 0 0 5px 5px !important; z-index: 1; }
   .pianopanel .bk.on { background: #ffcf00 !important; }
   .pianopanel .wk:hover:not(.on) { background: #f0eaff !important; } .pianopanel .bk:hover:not(.on) { background: #444 !important; }
-  .melpanel { padding: 12px 14px; color: #fff; width: 532px; }
+  .melpanel { padding: 12px 14px; color: #fff; width: 532px; font-size: 14px; }
   .melpanel .pianopanel { padding: 0; margin-top: 10px; }
   .melhead { display: flex; gap: 10px; align-items: center; }
   .melname { flex: 1; font: inherit; font-size: 15px; font-weight: 800; padding: 6px 12px; border-radius: 999px; border: none; outline: none; color: #4a1d4a; background: #fff; }
-  .melhead .preset { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: none; background: rgba(255,255,255,.18); color: #fff; }
+  .melhead .store { background: #ffe066 !important; color: #5a3a00; border-radius: 999px !important; padding: 7px 12px !important; font-size: 14px; font-weight: 800; white-space: nowrap; }
+  .melhead .preset { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 999px; border: none; background: rgba(255,255,255,.18); color: #fff; }
   .melhead .preset option { color: #222; }
   .chips { margin-top: 10px; padding: 8px 0 6px; border-radius: 10px; background: rgba(0,0,0,.18); }
   .chips .roll { display: block; cursor: text; touch-action: none; }
   .chips .roll .bar.now { stroke: #fff; stroke-width: 2.5; }
   .melpanel .pv { color: #ffe066; font-weight: 800; }
   .pianopanel .wk.now { background: #ffe066 !important; } .pianopanel .bk.now { background: #ffcf00 !important; }
-  .rollinfo { font-size: 12px; opacity: .8; text-align: center; margin-top: 4px; }
+  .rollinfo { font-size: 13.5px; opacity: .8; text-align: center; margin-top: 4px; }
   .chips .empty { font-size: 13px; opacity: .75; padding: 6px; }
   .chips .chip { background: #fff !important; color: #6b2a6b; border-radius: 8px !important; padding: 3px 7px !important; font-size: 12.5px; font-weight: 800; line-height: 1.15; text-align: center; }
   .chips .chip small { display: block; font-size: 9.5px; font-weight: 600; color: #9a6a9a; }
   .chips .chip:hover { background: #ffe1e1 !important; text-decoration: line-through; }
-  .meltools { display: flex; gap: 6px; align-items: center; margin-top: 10px; font-size: 12.5px; }
+  .meltools { display: flex; gap: 6px; align-items: center; margin-top: 10px; font-size: 14px; }
   .meltools .lab { opacity: .8; }
   .meltools .grow { flex: 1; }
-  .meltools button { background: rgba(255,255,255,.16) !important; color: #fff; border-radius: 999px !important; padding: 5px 10px !important; font-size: 12.5px; font-weight: 700; }
+  .meltools button { background: rgba(255,255,255,.16) !important; color: #fff; border-radius: 999px !important; padding: 6px 11px !important; font-size: 14px; font-weight: 700; }
   .meltools button:hover { background: rgba(255,255,255,.28) !important; }
   .meltools .beat.on { background: #fff !important; color: #6b2a6b; }
   .meltools .play { background: #ffe066 !important; color: #5a3a00; }
@@ -845,6 +846,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.72', '旋律：「★ 存起來」存進我的旋律（跟著作品檔一起存），其他積木也能選；文字放大'],
   ['2026.12.10.71', '旋律：黃線游標可以在中間插入音符和休止符；試聽時白線跟著跑、正在播的音和琴鍵會亮'],
   ['2026.12.10.70', '旋律試聽：按清空、刪除、換兒歌或關掉面板都會停；播放時按鈕變「停止」'],
   ['2026.12.10.69', '旋律編輯器：音符改成彩色音條（高低＝音高、長短＝拍數），整段縮放不用捲動'],
@@ -1780,6 +1782,9 @@ function playMelody(notes) {
   } catch (_) {}
 }
 const NOTE_COLOR = ['#e53935', '#9e9e9e', '#fb8c00', '#9e9e9e', '#fdd835', '#43a047', '#9e9e9e', '#29b6f6', '#9e9e9e', '#3949ab', '#9e9e9e', '#8e24aa'];
+let myMelodies = {};
+try { myMelodies = JSON.parse(localStorage.getItem('spikeMelodies') || '{}') || {}; } catch (_) {}
+const saveMyMelodies = () => { try { localStorage.setItem('spikeMelodies', JSON.stringify(myMelodies)); } catch (_) {} };
 const PRESETS = [['小星星', 'star'], ['兩隻老虎', 'tiger'], ['小蜜蜂', 'bee'], ['生日快樂', 'bday']];
 class MelodyField extends PickField {
   constructor(value, validator, config) {
@@ -1825,14 +1830,25 @@ class MelodyField extends PickField {
       const secs = Math.round(beats * BEAT_MS / 100) / 10;
       const chips = `<svg class="roll" viewBox="0 0 ${RW} ${RH}" width="${RW}" height="${RH}"><rect class="hit" x="0" y="0" width="${RW}" height="${RH}" fill="transparent"/>${bars}<line class="cursor" x1="${cx}" y1="2" x2="${cx}" y2="${RH - 2}" stroke="#ffe066" stroke-width="2.5" stroke-linecap="round"/><line class="playhead" x1="0" y1="0" x2="0" y2="${RH}" stroke="#fff" stroke-width="2" opacity="0"/></svg>`
         + `<div class="rollinfo">${notes.length ? `${notes.length} 個音，大約 ${secs} 秒。<span class="pv">黃線</span>是新的音要放的位置，點音條可以移動黃線` : '按下面的琴鍵，一個一個把音加進來'}</div>`;
-      panel.innerHTML = `<div class="melhead"><input class="melname" value="${name.replace(/"/g, '&quot;')}" maxlength="12" aria-label="旋律名稱"><select class="preset" aria-label="從兒歌開始"><option value="">從兒歌開始…</option>${PRESETS.map(([t, k]) => `<option value="${k}">${t}</option>`).join('')}</select></div>`
+      panel.innerHTML = `<div class="melhead"><input class="melname" value="${name.replace(/"/g, '&quot;')}" maxlength="12" aria-label="旋律名稱"><button class="store" title="存進「我的旋律」，之後其他積木也能選">★ 存起來</button><select class="preset" aria-label="選一首旋律"><option value="">選一首旋律…</option>${Object.keys(myMelodies).length ? `<optgroup label="我的旋律">${Object.keys(myMelodies).map(k => `<option value="my:${k.replace(/"/g, '&quot;')}">${k}</option>`).join('')}</optgroup>` : ''}<optgroup label="兒歌">${PRESETS.map(([t, k]) => `<option value="${k}">${t}</option>`).join('')}</optgroup></select></div>`
         + `<div class="chips">${chips}</div>`
         + `<div class="meltools"><span class="lab">每個音</span>${[[0.5, '半拍'], [1, '1 拍'], [2, '2 拍']].map(([b, t]) => `<button class="beat${this.beat === b ? ' on' : ''}" data-b="${b}">${t}</button>`).join('')}<button class="rest">加休止</button><span class="grow"></span><button class="undo">刪掉黃線前的音</button><button class="clear">清空</button><button class="play">${melodyPlaying() ? '■ 停止' : '▶ 試聽'}</button></div>`
         + `<div class="pianopanel"><div class="octheads" style="width:${21 * W}px">${heads}</div><div class="keys" style="width:${21 * W}px">${keys}</div></div>`;
       const nm = panel.querySelector('.melname');
       nm.addEventListener('input', () => { name = nm.value.trim() || '我的旋律'; save(); });
       nm.addEventListener('keydown', e => e.stopPropagation());
-      panel.querySelector('.preset').onchange = e => { const k = e.target.value; if (!k) return; stopMelody(); notes = SONGS[k].map(x => x.slice()); name = PRESETS.find(p => p[1] === k)[0]; save(); draw(); };
+      panel.querySelector('.preset').onchange = e => {
+        const k = e.target.value; if (!k) return; stopMelody();
+        if (k.startsWith('my:')) { name = k.slice(3); notes = parseMelody(`x|${myMelodies[name]}`).notes; }
+        else { notes = SONGS[k].map(x => x.slice()); name = PRESETS.find(p => p[1] === k)[0]; }
+        cur = notes.length; save(); draw();
+      };
+      panel.querySelector('.store').onclick = () => {
+        if (!notes.length) { toast('先加幾個音再存'); return; }
+        const had = name in myMelodies;
+        myMelodies[name] = melodyStr(name, notes).split('|')[1]; saveMyMelodies(); draw();
+        toast(had ? `「${name}」已更新` : `「${name}」存好了，其他「播放旋律」積木也能選到`);
+      };
       panel.querySelectorAll('.wk, .bk').forEach(k => k.addEventListener('pointerdown', ev => {
         ev.preventDefault(); const n = +k.dataset.n; previewNote(n, Math.min(0.5, this.beat * BEAT_MS / 1000)); stopMelody(); notes.splice(cur, 0, [n, this.beat]); cur++; save(); draw();
       }));
@@ -2510,7 +2526,7 @@ async function loop() {
 // =====================================================================
 $('btnSave').onclick = () => {
   const ds = classifier ? classifier.getClassifierDataset() : {};
-  const data = { app: 'SPIKE AI 積木編輯器', version: 1, name: $('projName').value, ws: Blockly.serialization.workspaces.save(ws), classes: classes.map(c => ({ id: c.id, name: c.name })), nextId, roi, dataset: {} };
+  const data = { app: 'SPIKE AI 積木編輯器', version: 1, melodies: myMelodies, name: $('projName').value, ws: Blockly.serialization.workspaces.save(ws), classes: classes.map(c => ({ id: c.id, name: c.name })), nextId, roi, dataset: {} };
   for (const k in ds) data.dataset[k] = { shape: ds[k].shape, values: Array.from(ds[k].dataSync()) };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
@@ -2521,6 +2537,7 @@ $('fileOpen').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const d = JSON.parse(await f.text());
+    if (d.melodies && typeof d.melodies === 'object') { Object.assign(myMelodies, d.melodies); saveMyMelodies(); }
     if (d.app !== 'SPIKE AI 積木編輯器') throw new Error('不是這個編輯器的專案檔');
     classifier.clearAllClasses();
     const ds = {};
