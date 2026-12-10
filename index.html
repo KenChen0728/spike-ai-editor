@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.46">
+<meta name="app-version" content="2026.12.10.47">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -378,9 +378,8 @@
   .steerrow .round { width: 30px; height: 30px; border-radius: 50%; background: none; border: 1.5px solid rgba(255,255,255,.6) !important; color: #fff; font-size: 17px; line-height: 1; display: grid; place-items: center; }
   .steerrow .round:hover { background: rgba(255,255,255,.12); }
   .steerpanel .carview { display: block; margin: 6px auto 0; overflow: visible; }
-  .wheelspd { text-align: center; font-size: 12.5px; font-weight: 700; margin-top: 2px; }
-  .carnote .pv { color: #ffe066; font-weight: 800; }
-  .carnote { text-align: center; font-size: 11px; opacity: .75; margin-top: 4px; line-height: 1.4; }
+  .steercap { text-align: center; font-size: 17px; font-weight: 800; margin-top: 4px; }
+  .wheelspd { text-align: center; font-size: 13px; font-weight: 600; opacity: .85; margin-top: 4px; }
   .portpanel { padding: 22px 40px 16px; }
   .portpanel svg { display: block; margin: 0 auto; } .portpanel .pp { cursor: pointer; }
   .portbtns { display: flex; justify-content: center; gap: 12px; margin-top: 22px; }
@@ -791,6 +790,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.47', '轉向示意圖：說明改成一句大字（往右轉大彎、原地往右轉…）；✕ 不會跑出框外；原地轉時車子不放那麼大'],
   ['2026.12.10.46', '點開輸入格時維持圓角，不再出現藍色方框'],
   ['2026.12.10.45', '散在旁邊、沒接上的「將移動馬達設為」不算數'],
   ['2026.12.10.44', '轉向示意圖改成動畫：車子沿著路線走到轉完的位置，一直重播'],
@@ -1433,7 +1433,7 @@ class SteerField extends Blockly.FieldNumber {
       + `<div class="steerrow"><button class="round" data-d="-1" aria-label="往左一點">−</button><b class="steerval"></b><button class="round" data-d="1" aria-label="往右一點">＋</button></div></div>`
       + `<div class="carcol"><svg class="carview" viewBox="0 0 172 150" width="172" height="150">`
       + `<g class="scene"><g class="ghosts"></g><g class="mover">${robotSvg(dk, WL, WR)}</g><path class="trail" fill="none" stroke="#fff" stroke-width="2.2" stroke-dasharray="4 4" stroke-linecap="round"/><path class="trailhead" fill="#fff"/><g class="pivot"></g></g></svg>`
-      + `<div class="wheelspd"></div><div class="carnote">車子會沿著白色虛線走到<span class="pv">黃色框</span>（三角形是車頭），<span class="pv">✕</span> 是繞著轉的中心。</div></div>`;
+      + `<div class="steercap"></div><div class="wheelspd"></div></div>`;
     const draw = () => {
       const v = Number(this.getValue()), ang = v * 1.6, r = ang * Math.PI / 180;
       const x = C + Math.sin(r) * R, y = C - Math.cos(r) * R;
@@ -1446,6 +1446,8 @@ class SteerField extends Blockly.FieldNumber {
       // 兩輪速度（SPIKE 的轉向：50 時內側輪停住，100 時內側輪倒轉）和大概的行進路線
       const vL = v >= 0 ? 1 : 1 + v / 50, vR = v <= 0 ? 1 : 1 - v / 50;
       panel.querySelector('.wheelspd').textContent = `左輪 ${Math.round(vL * 100)}%　右輪 ${Math.round(vR * 100)}%`;
+      const side = v > 0 ? '右' : '左', a = Math.abs(v);
+      panel.querySelector('.steercap').textContent = a === 0 ? '直直往前' : a < 25 ? `往${side}轉大彎` : a < 50 ? `往${side}轉小彎` : a === 50 ? `繞著${side}輪轉` : a < 100 ? `幾乎原地往${side}轉` : `原地往${side}轉`;
       // 畫兩個輪子各自走的路（虛線＋箭頭），半透明的是車子轉完的位置，黃色 ✕ 是繞著轉的中心
       const ox = 86, oy = 108, half = 22.5;
       let d = '', head = '', ghosts = '', pivot = '', anim = () => '';
@@ -1476,10 +1478,10 @@ class SteerField extends Blockly.FieldNumber {
           d += `M${ox + r0 * Math.cos(t0)} ${oy + r0 * Math.sin(t0)} A${r0} ${r0} 0 0 ${cw > 0 ? 1 : 0} ${ox + r0 * Math.cos(t1)} ${oy + r0 * Math.sin(t1)} `;
           head += arrowAt(ox + r0 * Math.cos(t1), oy + r0 * Math.sin(t1), -Math.sin(t1) * cw, Math.cos(t1) * cw);
         }
-        pivot = `<g stroke="#ffe066" stroke-width="2.2" stroke-linecap="round"><line x1="${px - 5}" y1="${py - 5}" x2="${px + 5}" y2="${py + 5}"/><line x1="${px - 5}" y1="${py + 5}" x2="${px + 5}" y2="${py - 5}"/></g>`;
+        if (px > 6 && px < 166) pivot = `<g stroke="#ffe066" stroke-width="2.2" stroke-linecap="round"><line x1="${px - 5}" y1="${py - 5}" x2="${px + 5}" y2="${py + 5}"/><line x1="${px - 5}" y1="${py + 5}" x2="${px + 5}" y2="${py - 5}"/></g>`;
       }
       const tight = Math.abs(vL - vR) > 1e-6 && Math.abs(half * (vL + vR) / (vL - vR)) < 30;
-      panel.querySelector('.scene').setAttribute('transform', tight ? 'translate(86 96) scale(1.45) translate(-86 -108)' : '');
+      panel.querySelector('.scene').setAttribute('transform', tight ? 'translate(86 100) scale(1.15) translate(-86 -108)' : '');
       panel.querySelector('.ghosts').innerHTML = ghosts;
       this.anim_ = anim;
       panel.querySelector('.pivot').innerHTML = pivot;
