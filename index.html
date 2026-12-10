@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.48">
+<meta name="app-version" content="2026.12.10.49">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -370,6 +370,12 @@
   .imgpanel .bar { display: flex; flex-direction: column; width: 46px; padding: 0 0 0; border-radius: 8px; overflow: visible; background: rgba(0,0,0,.15); }
   .imgpanel .lv { height: 24.6px; width: 46px; border-radius: 0; }
   .imgpanel .lv.on { border-radius: 8px; box-shadow: 0 0 0 3px #fff; transform: scaleX(1.12); position: relative; z-index: 1; }
+  .xypanel { padding: 14px; }
+  .xypanel .grid { display: grid; grid-template-columns: repeat(5, 40px); gap: 6px; }
+  .xypanel .cell { width: 40px; height: 40px; border-radius: 8px !important; background: #571cc1 !important; color: rgba(255,255,255,.55); font-size: 11px; font-weight: 700; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.12); }
+  .xypanel .cell:hover { box-shadow: inset 0 0 0 2px rgba(255,255,255,.6); }
+  .xypanel .cell.on { background: #fff !important; color: #691ff0; }
+  .xynote { color: #fff; font-size: 12px; opacity: .8; margin-top: 10px; text-align: center; max-width: 224px; }
   .steerpanel { display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px 12px; color: #fff; }
   .steercol { width: 172px; } .carcol { width: 180px; border-left: 1px solid rgba(255,255,255,.25); padding-left: 12px; }
   .steerpanel .dial { display: block; margin: 0 auto; touch-action: none; cursor: pointer; }
@@ -790,6 +796,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.49', '設單點亮度的積木多一個小點陣圖示，點開直接點要亮哪一格'],
   ['2026.12.10.48', '轉向示意圖：急彎和原地轉的動畫轉一整圈'],
   ['2026.12.10.47', '轉向示意圖：說明改成一句大字（往右轉大彎、原地往右轉…）；✕ 不會跑出框外；原地轉時車子不放那麼大'],
   ['2026.12.10.46', '點開輸入格時維持圓角，不再出現藍色方框'],
@@ -1560,6 +1567,45 @@ class PortPickField extends PickField {
 }
 Blockly.fieldRegistry.register('field_portpick', PortPickField);
 const mp = (name, single) => ({ type: 'field_portpick', name, value: 'A', single: !!single });
+// ---- 單點位置：點小格子圖示，跳出 5×5 點陣直接點要亮哪一格（會把 X、Y 的數字一起改好）----
+const xyImg = (x, y, size = 22) => {
+  let r = '';
+  for (let i = 0; i < 25; i++) { const cx = i % 5 + 1, cy = Math.floor(i / 5) + 1, on = cx === x && cy === y;
+    r += `<rect x="${(cx - 1) * 4.4 + 0.6}" y="${(cy - 1) * 4.4 + 0.6}" width="3.6" height="3.6" rx=".7" fill="${on ? '#fff' : '#000'}" fill-opacity="${on ? 1 : 0.28}"/>`; }
+  return { src: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22.6 22.6" width="${size}" height="${size}">${r}</svg>`), width: size, height: size, alt: `第 ${x} 行第 ${y} 列` };
+};
+const numIn = (block, name) => { const t = block && block.getInput(name) && block.getInput(name).connection.targetBlock(); return t && t.type === 'math_number' ? t : null; };
+class XYPickField extends PickField {
+  constructor(value, validator, config) {
+    super(function () { const v = (this && this.value_) || '1,1'; const [x, y] = v.split(',').map(Number); return [[xyImg(x, y), v]]; }, validator, config);
+  }
+  static fromJson(o) { return new this('1,1', undefined, o); }
+  getOptions() { const v = this.value_ || '1,1'; const [x, y] = v.split(',').map(Number); return [[xyImg(x, y), v]]; }
+  doClassValidation_(v) { return typeof v === 'string' && /^[0-5],[0-5]$/.test(v) ? v : null; }
+  // 從積木上的 X、Y 數字讀回來（數字被改了，或接了變數時）
+  syncFromInputs() {
+    const b = this.getSourceBlock(), X = numIn(b, 'X'), Y = numIn(b, 'Y');
+    const x = X ? Math.round(+X.getFieldValue('NUM')) : 0, y = Y ? Math.round(+Y.getFieldValue('NUM')) : 0;
+    const v = `${x >= 1 && x <= 5 ? x : 0},${y >= 1 && y <= 5 ? y : 0}`;
+    if (v !== this.getValue()) this.setValue(v);
+  }
+  buildPanel(panel) {
+    panel.classList.add('xypanel');
+    const b = this.getSourceBlock(), X = numIn(b, 'X'), Y = numIn(b, 'Y');
+    const [cx, cy] = this.getValue().split(',').map(Number);
+    let cells = '';
+    for (let i = 0; i < 25; i++) { const x = i % 5 + 1, y = Math.floor(i / 5) + 1;
+      cells += `<button class="cell${x === cx && y === cy ? ' on' : ''}" data-x="${x}" data-y="${y}" aria-label="第 ${x} 行第 ${y} 列"><span>${x},${y}</span></button>`; }
+    panel.innerHTML = `<div class="grid">${cells}</div>` + (!X || !Y ? `<div class="xynote">X 或 Y 接了變數，只會改還是數字的那一個</div>` : '');
+    panel.querySelectorAll('.cell').forEach(c => c.onclick = () => {
+      const x = +c.dataset.x, y = +c.dataset.y;
+      if (X) X.setFieldValue(String(x), 'NUM');
+      if (Y) Y.setFieldValue(String(y), 'NUM');
+      this.choose(`${X ? x : 0},${Y ? y : 0}`);
+    });
+  }
+}
+Blockly.fieldRegistry.register('field_xypick', XYPickField);
 const ip = (name, options) => ({ type: 'field_iconpick', name, options });
 const MOVE_DIR = [[glyphOpt('up', '前進'), 'F'], [glyphOpt('down', '後退'), 'B']];
 const ROT_DIR = [[glyphOpt('cw', '順時針'), '1'], [glyphOpt('ccw', '逆時針'), '-1']];
@@ -1585,7 +1631,7 @@ Blockly.common.defineBlocksWithJsonArray([
   stmt({ type: 'lt_show', message0: '點亮 %1', args0: [{ type: 'field_imagepick', name: 'IMG' }] }, C.light),
   stmt({ type: 'lt_write', message0: '寫入 %1', args0: [any('T')] }, C.light),
   stmt({ type: 'lt_clear', message0: '關閉點陣燈' }, C.light),
-  stmt({ type: 'lt_pixel', message0: '將 %1 , %2 處的點陣燈設為 %3 %%', args0: [num('X'), num('Y'), num('B')] }, C.light),
+  stmt({ type: 'lt_pixel', message0: '將 %1 %2 , %3 處的點陣燈設為 %4 %%', args0: [{ type: 'field_xypick', name: 'XY' }, num('X'), num('Y'), num('B')] }, C.light),
   stmt({ type: 'lt_center', message0: '將中間按鈕燈顏色設為 %1', args0: [{ type: 'field_colorpick', name: 'C', options: COLOR_PICK }] }, C.light),
   // ---- 聲音 ----
   stmt({ type: 'snd_beep', message0: '播放嗶聲 %1 持續 %2 秒', args0: [num('NOTE'), num('S')] }, C.sound),
@@ -1866,6 +1912,10 @@ document.querySelectorAll('.viewbar button').forEach(b => b.addEventListener('cl
 // 下拉選單和選擇器面板跟著積木區的縮放一起變大變小（積木字 16px、選單原本 13px，所以多乘 1.2）
 const syncMenuZoom = () => { document.documentElement.style.setProperty('--menu-zoom', (ws.scale * 1.2).toFixed(3)); document.documentElement.style.setProperty('--pick-zoom', ws.scale.toFixed(3)); };
 ws.addChangeListener(e => { if (e.type === Blockly.Events.VIEWPORT_CHANGE) syncMenuZoom(); });
+ws.addChangeListener(e => {
+  if (e.isUiEvent) return;
+  ws.getAllBlocks(false).forEach(b => { if (b.type === 'lt_pixel') { const f = b.getField('XY'); if (f && f.syncFromInputs) f.syncFromInputs(); } });
+});
 syncMenuZoom();
 $('vIn').onclick = () => ws.zoomCenter(1);
 $('vOut').onclick = () => ws.zoomCenter(-1);
