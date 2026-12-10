@@ -1242,11 +1242,10 @@ function migrate(json) {
     saved.classes.forEach(c => addClass(c.name, c.id));
     nextId = saved.nextId || nextId;
   } else { addClass('類別 1'); addClass('類別 2'); addClass('沒有東西'); }
-  // 預設是空白工作區；有上次留下的積木才載入
-  if (saved && saved.ws) {
-    try { Blockly.serialization.workspaces.load(migrate(saved.ws), ws); }
-    catch (e) { log('⚠ 上次的積木載入失敗，改成空白工作區'); ws.clear(); }
-  }
+  // 跟 SPIKE 官方一樣：新作品只放一個「當程式啟動時」；有上次留下的積木就載入上次的
+  const FRESH = { blocks: { languageVersion: 0, blocks: [{ type: 'evt_start', x: 40, y: 150 }] } };
+  try { Blockly.serialization.workspaces.load(saved && saved.ws && saved.ws.blocks ? migrate(saved.ws) : FRESH, ws); }
+  catch (e) { log('⚠ 上次的積木載入失敗，改成新作品'); Blockly.serialization.workspaces.load(FRESH, ws); }
   setConn(false);
   if (!navigator.bluetooth) log('⚠ 這個瀏覽器不能用藍牙，請用電腦版 Chrome 或 Edge');
   // 不自動開相機：需要 AI 時才按「開啟相機」，避免每次打開都跳出權限詢問
