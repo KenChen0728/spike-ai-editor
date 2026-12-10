@@ -216,6 +216,9 @@
   .blocklyTreeRow.rail.sel .blocklyTreeLabel { color: var(--ink) !important; font-weight: 700; }
   .blocklyFlyoutLabelText { font-family: var(--font) !important; font-size: 20px !important; font-weight: 900 !important; fill: var(--ink) !important; }
   .blocklyText, .blocklyFlyoutLabelText, .blocklyHtmlInput { font-family: var(--font) !important; }
+  /* 積木上的白字加一圈深色描邊，淺色積木（黃色事件）上比較清楚（SPIKE 也是這樣） */
+  .blocklyText { paint-order: stroke fill; stroke: rgba(0,0,0,.38); stroke-width: 2px; stroke-linejoin: round; }
+  .blocklyEditableText .blocklyText, .blocklyEditableField .blocklyText, .blocklyFlyoutLabelText, .blocklyHtmlInput { stroke: none !important; }
   .blocklyMainBackground { stroke: none !important; }
   /* 積木上的下拉選單：深一點的膠囊底、白字（SPIKE 的樣子） */
   .blocklyDropdownRect { fill: rgba(0,0,0,.16) !important; stroke: none !important; }
