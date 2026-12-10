@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.29">
+<meta name="app-version" content="2026.12.10.30">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -155,6 +155,13 @@
   .slotsec.picking .slotstrip.wide button.cur { box-shadow: none; }
   .danger { background: #e5484d; color: #fff; border: none; border-radius: 999px; padding: 8px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
   .danger:hover:not(:disabled) { background: #d23b40; } .danger:disabled { background: #f3c4c6; cursor: default; }
+  .cfm { position: fixed; inset: 0; z-index: 200; background: rgba(35,38,47,.32); display: grid; place-items: center; padding: 20px; }
+  .cfm[hidden] { display: none; }
+  .cfmbox { width: min(380px, 100%); background: #fff; border-radius: 16px; box-shadow: 0 18px 50px rgba(35,38,47,.25); padding: 24px 24px 18px; }
+  .cfmbox h3 { margin: 0 0 8px; font-size: 18px; color: var(--ink); }
+  .cfmbox p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+  .cfmbtns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+  .cfmbtns .solidbtn { background: var(--ink); color: #fff; border: none; border-radius: 999px; padding: 8px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
   .slotask { text-align: center; padding: 4px 0 2px; }
   .ghostbtn { border: 1.5px solid #c7cbd3; background: #fff; color: var(--ink); border-radius: 999px; padding: 8px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
   .ghostbtn:hover:not(:disabled) { background: #f4f5f7; } .ghostbtn:disabled { color: var(--ink-3); cursor: default; }
@@ -199,7 +206,7 @@
   .deletezone.on { opacity: 1; }
   .deletezone.hot { background: #e5484d; }
   .deletezone.hot svg { color: #fff; transform: scale(1.25); }
-  .trashhint { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 15; background: var(--ink); color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; pointer-events: none; }
+  .trashhint { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 250; background: var(--ink); color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; pointer-events: none; }
 
   /* 執行區（右下，跟 SPIKE App 同位置） */
   .runbar { position: absolute; right: 22px; bottom: 22px; z-index: 30; display: flex; align-items: center; gap: 12px; }
@@ -367,6 +374,13 @@
     <div class="portstrip" id="portStrip" hidden>
       <div class="items" id="stripItems"></div>
       <button class="tog" id="stripTog" aria-label="收起連接埠資訊"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    </div>
+    <div class="cfm" id="cfm" hidden role="alertdialog" aria-modal="true" aria-labelledby="cfmTitle" aria-describedby="cfmBody">
+      <div class="cfmbox">
+        <h3 id="cfmTitle"></h3>
+        <p id="cfmBody"></p>
+        <div class="cfmbtns"><button class="ghostbtn" id="cfmNo">取消</button><button class="danger" id="cfmYes">確定</button></div>
+      </div>
     </div>
     <div class="modal" id="hubModal" hidden role="dialog" aria-modal="true" aria-labelledby="hubTitle">
       <div class="sheet" tabindex="-1">
@@ -536,6 +550,20 @@
 // =====================================================================
 const $ = id => document.getElementById(id);
 let toastTimer = null;
+// 確認視窗：askConfirm({ title, body, ok, danger }) → true / false
+function askConfirm({ title, body = '', ok = '確定', danger = true }) {
+  return new Promise(res => {
+    const box = $('cfm'), yes = $('cfmYes'), no = $('cfmNo');
+    $('cfmTitle').textContent = title; $('cfmBody').textContent = body; $('cfmBody').hidden = !body;
+    yes.textContent = ok; yes.className = danger ? 'danger' : 'solidbtn';
+    const prev = document.activeElement;
+    const done = v => { box.hidden = true; box.onkeydown = null; yes.onclick = no.onclick = box.onclick = null; if (prev && prev.focus) prev.focus({ preventScroll: true }); res(v); };
+    yes.onclick = () => done(true); no.onclick = () => done(false);
+    box.onclick = e => { if (e.target === box) done(false); };
+    box.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === yes ? no : yes).focus(); } };
+    box.hidden = false; no.focus(); // 預設停在「取消」，避免不小心按到
+  });
+}
 function toast(msg) {
   const el = $('trashHint'); el.textContent = msg; el.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; el.textContent = '要刪除積木：拖回左邊的積木區放開'; }, 4000);
@@ -644,7 +672,7 @@ $('btnPickAll').onclick = () => {
 $('btnClearPicked').onclick = async () => {
   if (!connected || busy || !picked.size) return;
   const list = [...picked].sort((a, b) => a - b);
-  if (!confirm(`清空主機的第 ${list.join('、')} 格？裡面的程式會被刪掉，沒辦法復原。`)) return;
+  if (!await askConfirm({ title: `清空第 ${list.join('、')} 格？`, body: '裡面的程式會被刪掉，沒辦法復原。', ok: `清空 ${list.length} 格` })) return;
   busy = true;
   let done = 0, i = 0;
   try { await send([0x1E, 0x01, 0]); await waitFor(0x1F, 1500); } catch (_) {} // 先停掉正在跑的程式
@@ -679,7 +707,7 @@ $('slotBtn').onclick = e => { e.stopPropagation(); if (e.detail) $('slotBtn').bl
 $('slotPrev').onclick = () => moveSlot(-1);
 $('slotNext').onclick = () => moveSlot(1);
 $('slotCard').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') moveSlot(-1); if (e.key === 'ArrowRight') moveSlot(1); if (e.key === 'Escape') closeSlotCard(); });
-document.addEventListener('click', e => { if (!$('slotCard').hidden && !$('slotCard').contains(e.target) && !$('slotBtn').contains(e.target)) closeSlotCard(); });
+document.addEventListener('click', e => { if (!$('slotCard').hidden && !$('slotCard').contains(e.target) && !$('slotBtn').contains(e.target) && !$('cfm').contains(e.target)) closeSlotCard(); });
 setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 
 // =====================================================================
@@ -689,6 +717,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.30', '確認視窗改成編輯器自己的樣式，不再用 Chrome 的提示框'],
   ['2026.12.10.29', '哪幾格有程式改成按了才查；還沒查過只顯示「查詢」按鈕'],
   ['2026.12.10.28', '主機資訊頁加「清空程式」：可以一格一格選，也可以全選有程式的格子'],
   ['2026.12.10.27', 'AI 分類移到積木分類最後面'],
@@ -1435,7 +1464,7 @@ $('btnDownload').onclick = () => { closeSlotCard(); runProgram(false); };
 $('btnClearSlot').onclick = async () => {
   if (!connected || busy) return;
   const slot = currentSlot;
-  if (!confirm(`清空主機的格子 ${slot}？裡面原本的程式會被刪掉。`)) return;
+  if (!await askConfirm({ title: `清空第 ${slot} 格？`, body: '裡面的程式會被刪掉，沒辦法復原。', ok: '清空' })) return;
   busy = true;
   try {
     try { await send([0x1E, 0x01, slot]); await waitFor(0x1F, 1500); } catch (_) {}
@@ -1470,8 +1499,8 @@ function renderClasses() {
         <span class="count"><b>${c.count}</b> 張</span>
         <span class="meter" title="辨識時的把握程度"><i data-id="${c.id}" style="background:${col}"></i></span></div>`;
     d.querySelector('.name').oninput = e => { c.name = e.target.value || ('類別 ' + c.id); refreshAiBlocks(); };
-    d.querySelector('.del').onclick = () => {
-      if (!confirm(`刪除「${c.name}」？用到這一類的 AI 積木會失效。`)) return;
+    d.querySelector('.del').onclick = async () => {
+      if (!await askConfirm({ title: `刪除「${c.name}」？`, body: '這一類錄的例子會一起刪掉，用到這一類的 AI 積木會失效。', ok: '刪除' })) return;
       if (c.count) classifier.clearClass(String(c.id));
       classes = classes.filter(x => x !== c); renderClasses(); refreshAiBlocks(); updateRecBtn();
     };
@@ -1485,7 +1514,7 @@ function renderClasses() {
     box.appendChild(d);
   });
 }
-$('btnAdd').onclick = () => { if (classes.length >= 8) return alert('最多 8 類'); addClass('類別 ' + nextId); };
+$('btnAdd').onclick = () => { if (classes.length >= 8) return toast('最多 8 類'); addClass('類別 ' + nextId); };
 $('btnMirror').onclick = () => { const on = !video.classList.contains('mirror'); video.classList.toggle('mirror', on); $('btnMirror').classList.toggle('on', on); $('btnMirror').setAttribute('aria-pressed', String(on)); };
 
 const video = $('video');
@@ -1564,8 +1593,8 @@ function setRoiUI() {
   $('btnRoi').classList.toggle('on', drawMode);
   roiCanvas.classList.toggle('drawing', drawMode);
 }
-function roiChanged() {
-  if (classes.some(c => c.count > 0) && confirm('偵測範圍改了，之前錄的例子建議清空重錄。要清空嗎？')) {
+async function roiChanged() {
+  if (classes.some(c => c.count > 0) && await askConfirm({ title: '清空之前錄的例子？', body: '偵測範圍改了，之前錄的例子是用舊範圍拍的，建議清空重錄。', ok: '清空', danger: false })) {
     classifier.clearAllClasses(); classes.forEach(c => c.count = 0); renderClasses(); updateRecBtn(); log('已清空全部例子');
   }
 }
