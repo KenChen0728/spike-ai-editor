@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1844">
+<meta name="app-version" content="2026.12.10-1855">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -99,7 +99,34 @@
   .donebtns button { border-radius: 999px; padding: 10px 26px; font-weight: 700; border: none; }
   .donebtns .ghost { background: #fdecec; color: #c62828; }
   .donebtns .ghost:hover { background: #f9d6d6; }
-  .modal .sheet.compact { width: min(420px, 100%); padding: 30px 28px 26px; }
+  .modal .sheet.dash { width: min(820px, 100%); padding: 26px 30px 22px; }
+  .dhead2 { display: flex; align-items: center; gap: 16px; padding-right: 40px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+  .hubtitle { flex: 1; }
+  .hubtitle h2 { text-align: left; margin: 0; font-size: 30px; }
+  .hubmeta { display: flex; gap: 16px; align-items: center; color: var(--ink-2); font-size: 13px; margin-top: 4px; }
+  .batt { display: inline-flex; align-items: center; gap: 6px; }
+  .batt svg { width: 26px; height: 14px; }
+  .discbtn { border: 2px solid #e5484d; color: #c62828; background: #fff; border-radius: 999px; padding: 9px 20px; font-weight: 700; }
+  .discbtn:hover { background: #fdecec; }
+  .imurow { display: flex; align-items: center; justify-content: space-between; max-width: 520px; margin: 16px auto 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 14px; }
+  .imuvals b { color: var(--ink); font-weight: 700; margin: 0 14px 0 6px; }
+  .imurow select { border: none; background: none; color: #2f7de1; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .board { display: grid; grid-template-columns: 1fr 190px 1fr; align-items: center; gap: 8px; margin: 10px 0 6px; }
+  .bighub { width: 190px; height: 272px; }
+  .bighub .pl { font-size: 13px; font-weight: 700; fill: #b4b9c3; text-anchor: middle; }
+  .bighub .px.on { fill: #ffcf00; }
+  .col { display: flex; flex-direction: column; gap: 26px; }
+  .col.left { align-items: flex-end; } .col.right { align-items: flex-start; }
+  .port { height: 70px; display: flex; align-items: center; gap: 10px; }
+  .col.left .port { flex-direction: row-reverse; }
+  .port .dev { width: 46px; height: 46px; border-radius: 10px; border: 2px solid #c7cbd3; display: grid; place-items: center; background: #fff; }
+  .port .dev svg { width: 30px; height: 30px; }
+  .port .val { font-size: 15px; font-weight: 700; color: #2f7de1; min-width: 70px; }
+  .col.left .port .val { text-align: right; }
+  .port .val small { display: block; font-size: 11.5px; color: var(--ink-3); font-weight: 500; }
+  .port .lbl { font-size: 12px; color: var(--ink-3); font-weight: 700; }
+  .port .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; border: 1px solid rgba(0,0,0,.15); }
+  .port.empty { opacity: 0; }
   .modal .sheet:focus { outline: none; }
   .donebtns .solid { background: var(--ink); color: #fff; }
   @media (max-width: 640px) { .ways { grid-template-columns: 1fr; } .modal .sheet { padding: 28px 18px 20px; } }
@@ -321,10 +348,28 @@
           <p class="tip">連不上的話，看主機中間按鈕的燈：亮白燈代表主機要更新，先用 SPIKE App 連一次並完成更新。</p>
         </div>
         <div id="hubDone" hidden>
-          <div class="okmark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <h2>已連上「<span id="hubName"></span>」</h2>
-          <p class="lead" id="hubInfo">可以開始寫程式了。</p>
-          <div class="donebtns"><button class="ghost" id="btnDisc">中斷連線</button><button class="solid" id="hubOk">完成</button></div>
+          <div class="dhead2">
+            <div class="hubtitle"><h2 id="hubName"></h2><div class="hubmeta"><span id="hubFw">主機韌體 —</span><span class="batt"><svg viewBox="0 0 26 14"><rect x="1" y="1" width="21" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="23" y="4.5" width="2" height="5" rx="1" fill="currentColor"/><rect id="battFill" x="3" y="3" width="17" height="8" rx="1.2" fill="currentColor"/></svg><span id="battPct">—</span></span></div></div>
+            <button class="discbtn" id="btnDisc">中斷連線</button>
+          </div>
+          <div class="imurow">
+            <div class="imuvals" id="imuVals">—</div>
+            <select id="imuMode" aria-label="顯示的主機資料"><option value="tilt">傾角</option><option value="face">方向</option><option value="gyro">陀螺儀速率</option><option value="acc">加速度</option></select>
+          </div>
+          <div class="board">
+            <div class="col left"><div class="port" data-p="0"></div><div class="port" data-p="2"></div><div class="port" data-p="4"></div></div>
+            <svg class="bighub" viewBox="0 0 168 240" aria-label="主機">
+              <rect x="10" y="6" width="148" height="228" rx="16" fill="#fff" stroke="#dfe2e8" stroke-width="2"/>
+              <circle cx="24" cy="20" r="5" fill="#e6e8ec"/><circle cx="144" cy="20" r="5" fill="#e6e8ec"/><circle cx="24" cy="220" r="5" fill="#e6e8ec"/><circle cx="144" cy="220" r="5" fill="#e6e8ec"/>
+              <circle cx="134" cy="38" r="9" fill="#fff" stroke="#3b8ff5" stroke-width="2.4"/>
+              <g fill="#eef0f3"><rect class="px" data-i="0" x="44" y="60" width="13" height="13" rx="2.5"/><rect class="px" data-i="1" x="60" y="60" width="13" height="13" rx="2.5"/><rect class="px" data-i="2" x="76" y="60" width="13" height="13" rx="2.5"/><rect class="px" data-i="3" x="92" y="60" width="13" height="13" rx="2.5"/><rect class="px" data-i="4" x="108" y="60" width="13" height="13" rx="2.5"/><rect class="px" data-i="5" x="44" y="76" width="13" height="13" rx="2.5"/><rect class="px" data-i="6" x="60" y="76" width="13" height="13" rx="2.5"/><rect class="px" data-i="7" x="76" y="76" width="13" height="13" rx="2.5"/><rect class="px" data-i="8" x="92" y="76" width="13" height="13" rx="2.5"/><rect class="px" data-i="9" x="108" y="76" width="13" height="13" rx="2.5"/><rect class="px" data-i="10" x="44" y="92" width="13" height="13" rx="2.5"/><rect class="px" data-i="11" x="60" y="92" width="13" height="13" rx="2.5"/><rect class="px" data-i="12" x="76" y="92" width="13" height="13" rx="2.5"/><rect class="px" data-i="13" x="92" y="92" width="13" height="13" rx="2.5"/><rect class="px" data-i="14" x="108" y="92" width="13" height="13" rx="2.5"/><rect class="px" data-i="15" x="44" y="108" width="13" height="13" rx="2.5"/><rect class="px" data-i="16" x="60" y="108" width="13" height="13" rx="2.5"/><rect class="px" data-i="17" x="76" y="108" width="13" height="13" rx="2.5"/><rect class="px" data-i="18" x="92" y="108" width="13" height="13" rx="2.5"/><rect class="px" data-i="19" x="108" y="108" width="13" height="13" rx="2.5"/><rect class="px" data-i="20" x="44" y="124" width="13" height="13" rx="2.5"/><rect class="px" data-i="21" x="60" y="124" width="13" height="13" rx="2.5"/><rect class="px" data-i="22" x="76" y="124" width="13" height="13" rx="2.5"/><rect class="px" data-i="23" x="92" y="124" width="13" height="13" rx="2.5"/><rect class="px" data-i="24" x="108" y="124" width="13" height="13" rx="2.5"/></g>
+              <text x="28" y="73" class="pl">A</text><text x="134" y="73" class="pl">B</text><text x="28" y="121" class="pl">C</text><text x="134" y="121" class="pl">D</text><text x="28" y="169" class="pl">E</text><text x="134" y="169" class="pl">F</text>
+              <rect x="44" y="190" width="80" height="22" rx="11" fill="#f4f5f7" stroke="#dfe2e8" stroke-width="1.5"/>
+              <circle cx="84" cy="201" r="15" fill="#fff" stroke="#22b35e" stroke-width="3"/>
+            </svg>
+            <div class="col right"><div class="port" data-p="1"></div><div class="port" data-p="3"></div><div class="port" data-p="5"></div></div>
+          </div>
+          <div class="donebtns"><button class="solid" id="hubOk">完成</button></div>
         </div>
       </div>
     </div>
@@ -474,6 +519,7 @@ renderSlot(0);
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1855', '連線後顯示主機狀態：電量、角度、點陣燈、A～F 接了什麼和即時數值'],
   ['2026.12.10-1844', '格子卡片標題改成「下載到 SPIKE Prime 主機」'],
   ['2026.12.10-1842', '格子卡片標題顯示主機名稱；加入「清空這格程式」'],
   ['2026.12.10-1840', '加入 SPIKE 的停止積木：停止〔所有／這個程式堆疊／並結束程式〕、停止其他程式堆疊'],
@@ -555,8 +601,9 @@ function handle(m) {
   if (waiters[m[0]]) { const w = waiters[m[0]]; delete waiters[m[0]]; w(m); }
   switch (m[0]) {
     case 0x01: maxPacket = u16(m, 9); maxChunkSize = u16(m, 13); log(`主機韌體 ${m[5]}.${m[6]}.${u16(m, 7)}`);
-      $('hubInfo').textContent = `主機韌體 ${m[5]}.${m[6]}.${u16(m, 7)}。可以開始寫程式了。`; break;
+      $('hubFw').textContent = `主機韌體 ${m[5]}.${m[6]}.${u16(m, 7)}`; if (!$('hubModal').hidden) watchHub(true); break;
     case 0x20: log(m[1] === 0 ? '主機：程式開始執行' : '主機：程式已停止'); break;
+    case 0x3C: onDevices(m.slice(3, 3 + u16(m, 1))); break;
     case 0x21: { // 主機印出的文字（程式錯誤會從這裡出來）
       let end = m.indexOf(0, 1); if (end < 0) end = m.length;
       const t = new TextDecoder().decode(Uint8Array.from(m.slice(1, end)));
@@ -581,14 +628,67 @@ function setConn(on, name) {
   $('btnRun').classList.toggle('ready', on); $('btnStop').classList.toggle('ready', on);
   $('hubBtn').title = on ? '已連線：' + name : '連線 SPIKE 主機';
   $('hubPick').hidden = on; $('hubDone').hidden = !on;
-  document.querySelector('#hubModal .sheet').classList.toggle('compact', on);
+  document.querySelector('#hubModal .sheet').classList.toggle('dash', on);
   $('btnClearSlot').disabled = !on;
   $('btnClearSlot').title = on ? '' : '先連線主機才能清空';
   if (on) $('hubName').textContent = name;
-  else closeHub();
+  else { watching = false; closeHub(); }
 }
-function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); }
-function closeHub() { $('hubModal').hidden = true; }
+function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); if (connected) watchHub(true); }
+function closeHub() { $('hubModal').hidden = true; watchHub(false); }
+// ---------- 主機狀態：請主機定時回報電量、角度、各連接埠的裝置和數值（官方 DeviceNotification）----------
+let watching = false;
+async function watchHub(on) {
+  if (!connected || on === watching) return;
+  watching = on;
+  const ms = on ? 200 : 0;
+  try { await send([0x28, ms & 0xFF, ms >> 8]); } catch (_) {}
+}
+const COLOR_NAME = { '-1': ['沒有', '#ffffff'], 0: ['黑', '#222'], 1: ['洋紅', '#e0399b'], 2: ['紫', '#8e5bd8'], 3: ['藍', '#2f6fe1'], 4: ['天藍', '#4cbfe6'], 5: ['青綠', '#2fb5a3'], 6: ['綠', '#2fa36b'], 7: ['黃', '#ffcf00'], 8: ['橘', '#f08c00'], 9: ['紅', '#e5484d'], 10: ['白', '#ffffff'] };
+const FACE = ['上面', '前面', '右面', '下面', '後面', '左面'];
+const s16 = (m, i) => { const v = m[i] | (m[i + 1] << 8); return v > 32767 ? v - 65536 : v; };
+const s32 = (m, i) => (m[i] | (m[i + 1] << 8) | (m[i + 2] << 16) | (m[i + 3] << 24));
+const DEV_ICON = {
+  motor: '<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="#9aa0ad"/><circle cx="15" cy="7.5" r="3.3" fill="#fff"/><circle cx="15" cy="22.5" r="3.3" fill="#fff"/><circle cx="7.5" cy="15" r="3.3" fill="#fff"/><circle cx="22.5" cy="15" r="3.3" fill="#fff"/><path d="M15 12.8v4.4M12.8 15h4.4" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  force: '<svg viewBox="0 0 30 30"><path d="M7 10a7 7 0 000 10l2-1.6a4.6 4.6 0 010-6.8z M23 10a7 7 0 010 10l-2-1.6a4.6 4.6 0 000-6.8z" fill="#9aa0ad"/><circle cx="15" cy="15" r="5.5" fill="#9aa0ad"/><path d="M15 12.4v5.2M12.4 15h5.2" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  color: '<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="10" fill="none" stroke="#9aa0ad" stroke-width="1.8"/><circle cx="15" cy="15" r="7.5" fill="#9aa0ad"/></svg>',
+  distance: '<svg viewBox="0 0 30 30"><rect x="9" y="12.5" width="12" height="4" fill="#9aa0ad"/><circle cx="8.5" cy="15" r="6" fill="#fff" stroke="#9aa0ad" stroke-width="2"/><circle cx="8.5" cy="15" r="2.8" fill="none" stroke="#9aa0ad" stroke-width="1.5"/><circle cx="21.5" cy="15" r="6" fill="#fff" stroke="#9aa0ad" stroke-width="2"/><circle cx="21.5" cy="15" r="2.8" fill="none" stroke="#9aa0ad" stroke-width="1.5"/></svg>',
+  light: '<svg viewBox="0 0 30 30"><rect x="5" y="5" width="20" height="20" rx="3" fill="none" stroke="#9aa0ad" stroke-width="1.8"/><g fill="#9aa0ad"><rect x="9" y="9" width="3" height="3"/><rect x="13.5" y="9" width="3" height="3"/><rect x="18" y="9" width="3" height="3"/><rect x="9" y="13.5" width="3" height="3"/><rect x="13.5" y="13.5" width="3" height="3"/><rect x="18" y="13.5" width="3" height="3"/><rect x="9" y="18" width="3" height="3"/><rect x="13.5" y="18" width="3" height="3"/><rect x="18" y="18" width="3" height="3"/></g></svg>',
+};
+let lastImu = null;
+function renderImu() {
+  if (!lastImu) return;
+  const m = $('imuMode').value, v = lastImu;
+  const row = (a, b, c, l) => `${l[0]}<b>${a}</b>${l[1]}<b>${b}</b>${l[2]}<b>${c}</b>`;
+  $('imuVals').innerHTML = m === 'tilt' ? row(v.yaw, v.pitch, v.roll, ['偏航', '俯仰', '翻滾'])
+    : m === 'face' ? `朝上的是主機的<b>${FACE[v.up] || '—'}</b>`
+    : m === 'gyro' ? row(v.gx, v.gy, v.gz, ['X', 'Y', 'Z']) : row(v.ax, v.ay, v.az, ['X', 'Y', 'Z']);
+}
+$('imuMode').onchange = renderImu;
+function onDevices(p) {
+  const ports = {};
+  let i = 0;
+  const SIZE = { 0x00: 2, 0x01: 21, 0x02: 26, 0x0A: 12, 0x0B: 4, 0x0C: 9, 0x0D: 4, 0x0E: 11 };
+  while (i < p.length) {
+    const t = p[i], n = SIZE[t];
+    if (!n || i + n > p.length) break;
+    const m = p.slice(i, i + n);
+    if (t === 0x00) { $('battPct').textContent = m[1] + '%'; $('battFill').setAttribute('width', String(Math.max(1, 17 * m[1] / 100))); }
+    else if (t === 0x01) { lastImu = { up: m[1], yaw: s16(m, 3), pitch: s16(m, 5), roll: s16(m, 7), ax: s16(m, 9), ay: s16(m, 11), az: s16(m, 13), gx: s16(m, 15), gy: s16(m, 17), gz: s16(m, 19) }; renderImu(); }
+    else if (t === 0x02) { document.querySelectorAll('.bighub .px').forEach(r => r.classList.toggle('on', m[1 + Number(r.dataset.i)] > 0)); }
+    else if (t === 0x0A) ports[m[1]] = { icon: 'motor', val: `${s16(m, 3)}°`, sub: '位置' };
+    else if (t === 0x0B) ports[m[1]] = { icon: 'force', val: `${m[2]}`, sub: m[3] ? '被按壓' : '壓力' };
+    else if (t === 0x0C) { const c = COLOR_NAME[(m[2] << 24 >> 24)] || ['—', '#fff']; ports[m[1]] = { icon: 'color', val: `<span class="sw" style="background:${c[1]}"></span>${c[0]}`, sub: '顏色' }; }
+    else if (t === 0x0D) { const d = s16(m, 2); ports[m[1]] = { icon: 'distance', val: d < 0 ? '—' : `${(d / 10).toFixed(1)} 公分`, sub: '距離' }; }
+    else if (t === 0x0E) ports[m[1]] = { icon: 'light', val: '', sub: '3×3 燈' };
+    i += n;
+  }
+  document.querySelectorAll('.board .port').forEach(el => {
+    const d = ports[el.dataset.p], L = 'ABCDEF'[el.dataset.p];
+    el.classList.toggle('empty', !d);
+    el.innerHTML = d ? `<span class="dev">${DEV_ICON[d.icon]}</span><span class="val">${d.val}<small>${L}　${d.sub}</small></span>` : '';
+  });
+}
 function hubError(msg) { $('hubErr').textContent = msg; $('hubErr').hidden = false; }
 $('hubBtn').onclick = e => { if (e.detail) $('hubBtn').blur(); openHub(); };
 $('hubClose').onclick = closeHub;
