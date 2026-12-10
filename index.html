@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.37">
+<meta name="app-version" content="2026.12.10.38">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -372,6 +372,9 @@
   .steerrow .steerval { font-size: 14px; font-weight: 800; }
   .steerrow .round { width: 30px; height: 30px; border-radius: 50%; background: none; border: 1.5px solid rgba(255,255,255,.6) !important; color: #fff; font-size: 17px; line-height: 1; display: grid; place-items: center; }
   .steerrow .round:hover { background: rgba(255,255,255,.12); }
+  .steerpanel .carview { display: block; margin: 8px auto 0; border-top: 1px solid rgba(255,255,255,.25); padding-top: 4px; overflow: hidden; }
+  .wheelspd { text-align: center; font-size: 12.5px; font-weight: 700; margin-top: 2px; }
+  .carnote { text-align: center; font-size: 11px; opacity: .75; margin-top: 4px; line-height: 1.4; }
   .portpanel { padding: 22px 40px 16px; }
   .portpanel svg { display: block; margin: 0 auto; } .portpanel .pp { cursor: pointer; }
   .portbtns { display: flex; justify-content: center; gap: 12px; margin-top: 22px; }
@@ -782,6 +785,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.38', '轉向轉盤下面畫出車子和行進路線、兩輪速度；轉過的區域顏色加深'],
   ['2026.12.10.37', '選單字跟著積木大小；選擇器標出插著馬達的埠；沒設定移動馬達時自動用插著的兩顆'],
   ['2026.12.10.36', '選單照官方改：馬達連接埠主機圖（可多個／所有）、移動馬達主機圖、↑↓ 方向、↻↺ 轉向、方向盤轉盤、點陣圖案自己畫、顏色色塊；移動加「向〔右: 30〕移動」'],
   ['2026.12.10.34', '0～19 格都能用；加「全部清空」；編輯器的程式執行時自動回報哪幾格有程式；查詢改借空格'],
@@ -1373,6 +1377,16 @@ class ImagePickField extends PickField {
 Blockly.fieldRegistry.register('field_imagepick', ImagePickField);
 
 // ---- 轉向值（「向 右: 30 移動」）：白色橢圓可以直接打數字，點開是方向盤轉盤（照官方）----
+const mixWhite = (hex, k) => '#' + [1, 3, 5].map(i => { const c = parseInt(hex.substr(i, 2), 16); return Math.round(c + (255 - c) * k).toString(16).padStart(2, '0'); }).join('');
+// 目前的移動馬達：有「將移動馬達設為」就照它，沒有就用插著的兩顆，再沒有就 A+B
+const currentPair = () => {
+  try {
+    const b = ws.getAllBlocks(false).find(x => x.type === 'mv_pair' && x.isEnabled());
+    if (b) return b.getFieldValue('PAIR').split('+');
+    const m = motorPorts().sort(); if (m.length === 2) return m;
+  } catch (_) {}
+  return ['A', 'B'];
+};
 const steerText = v => (v < 0 ? `左: ${v}` : v > 0 ? `右: ${v}` : '前: 0');
 class SteerField extends Blockly.FieldNumber {
   getText_() { return steerText(Number(this.getValue())); }
@@ -1385,14 +1399,21 @@ class SteerField extends Blockly.FieldNumber {
     const panel = document.createElement('div'); panel.className = 'pickpanel steerpanel';
     Blockly.DropDownDiv.getContentDiv().appendChild(panel);
     Blockly.DropDownDiv.setColour(panelBg(col), panelBg(col));
-    const R = 62, C = 74, dk = darker(col, 0.82), lt = darker(col, 0.9);
+    const R = 62, C = 74, dk = darker(col, 0.78), lt = mixWhite(col, 0.18);
+    const [WL, WR] = currentPair();
     let ticks = '';
     for (let a = -160; a <= 160; a += 16) { const r = a * Math.PI / 180; ticks += `<line x1="${C + Math.sin(r) * 44}" y1="${C - Math.cos(r) * 44}" x2="${C + Math.sin(r) * 51}" y2="${C - Math.cos(r) * 51}" stroke="rgba(255,255,255,.55)" stroke-width="1.6" stroke-linecap="round"/>`; }
     panel.innerHTML = `<svg class="dial" viewBox="0 0 148 148" width="148" height="148"><circle cx="${C}" cy="${C}" r="${R}" fill="${dk}"/><path class="arc" fill="${lt}"/>${ticks}`
       + `<line x1="${C}" y1="${C}" x2="${C}" y2="${C - R}" stroke="#fff" stroke-width="1.6"/><line class="hand" x1="${C}" y1="${C}" stroke="#fff" stroke-width="1.6"/>`
       + `<g class="wheel"><circle cx="${C}" cy="${C}" r="23" fill="#fff"/><circle cx="${C}" cy="${C}" r="17.5" fill="${dk}"/><path d="M${C - 17} ${C - 2} Q${C} ${C - 9} ${C + 17} ${C - 2} L${C + 15} ${C + 5} Q${C + 6} ${C + 2} ${C + 4} ${C + 6} L${C + 4} ${C + 18} L${C - 4} ${C + 18} L${C - 4} ${C + 6} Q${C - 6} ${C + 2} ${C - 15} ${C + 5} Z" fill="#fff"/><circle cx="${C}" cy="${C + 1}" r="5" fill="${dk}"/></g>`
       + `<g class="knob"><circle r="12" fill="#fff" stroke="rgba(255,255,255,.45)" stroke-width="4"/><path class="karrow" d="M0 5V-5M-4 -1L0 -5L4 -1" stroke="${darker(col, 0.75)}" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`
-      + `<div class="steerrow"><button class="round" data-d="-1" aria-label="往左一點">−</button><b class="steerval"></b><button class="round" data-d="1" aria-label="往右一點">＋</button></div>`;
+      + `<div class="steerrow"><button class="round" data-d="-1" aria-label="往左一點">−</button><b class="steerval"></b><button class="round" data-d="1" aria-label="往右一點">＋</button></div>`
+      + `<svg class="carview" viewBox="0 0 172 150" width="172" height="150"><path class="trail" fill="none" stroke="#fff" stroke-width="2.4" stroke-dasharray="5 4" stroke-linecap="round"/><path class="trailhead" fill="#fff"/>`
+      + `<g transform="translate(86 112)"><rect x="-27" y="-14" width="9" height="26" rx="3" fill="#fff"/><rect x="18" y="-14" width="9" height="26" rx="3" fill="#fff"/>`
+      + `<rect x="-16" y="-22" width="32" height="42" rx="5" fill="${dk}" stroke="#fff" stroke-width="2"/><circle cx="0" cy="12" r="4" fill="none" stroke="#fff" stroke-width="1.6"/>`
+      + `${[-7, 0, 7].map(x => [-14, -7, 0].map(y => `<rect x="${x - 1.6}" y="${y - 1.6}" width="3.2" height="3.2" rx=".6" fill="rgba(255,255,255,.55)"/>`).join('')).join('')}`
+      + `<text x="-38" y="4" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">${WL}</text><text x="38" y="4" text-anchor="middle" font-size="14" font-weight="800" fill="#fff">${WR}</text></g></svg>`
+      + `<div class="wheelspd"></div><div class="carnote">左輪 ${WL}、右輪 ${WR}。實際轉反了，就把「將移動馬達設為」的左右對調。</div>`;
     const draw = () => {
       const v = Number(this.getValue()), ang = v * 1.6, r = ang * Math.PI / 180;
       const x = C + Math.sin(r) * R, y = C - Math.cos(r) * R;
@@ -1402,6 +1423,31 @@ class SteerField extends Blockly.FieldNumber {
       panel.querySelector('.knob').setAttribute('transform', `translate(${x} ${y})`);
       panel.querySelector('.karrow').setAttribute('transform', `rotate(${2 * ang - 90})`);
       panel.querySelector('.steerval').textContent = steerText(v);
+      // 兩輪速度（SPIKE 的轉向：50 時內側輪停住，100 時內側輪倒轉）和大概的行進路線
+      const vL = v >= 0 ? 1 : 1 + v / 50, vR = v <= 0 ? 1 : 1 - v / 50;
+      panel.querySelector('.wheelspd').textContent = `左輪 ${Math.round(vL * 100)}%　右輪 ${Math.round(vR * 100)}%`;
+      const S = 30, ox = 86, oy = 112, pts = [];
+      let px = 0, py = 0, th = 0, len = 0;
+      const sp = (vL + vR) / 2, om = (vL - vR) / 1.4;
+      let d = '', head = '';
+      if (Math.abs(sp) < 0.06 || Math.abs(sp / om) * S < 16) { // 原地轉或半徑太小：畫繞著車子的圓箭頭
+        const r0 = 36, dir = om > 0 ? 1 : -1, a0 = -Math.PI / 2 + dir * 0.5, a1 = -Math.PI / 2 + dir * 4.6;
+        d = `M${ox + r0 * Math.cos(a0)} ${oy + r0 * Math.sin(a0)} A${r0} ${r0} 0 1 ${dir > 0 ? 1 : 0} ${ox + r0 * Math.cos(a1)} ${oy + r0 * Math.sin(a1)}`;
+        const ex = ox + r0 * Math.cos(a1), ey = oy + r0 * Math.sin(a1), tx = -Math.sin(a1) * dir, ty = Math.cos(a1) * dir;
+        head = `M${ex + tx * 8} ${ey + ty * 8} L${ex - ty * 5} ${ey + tx * 5} L${ex + ty * 5} ${ey - tx * 5} Z`;
+      } else {
+        for (let i = 0; i < 400 && len < 3.1 && Math.abs(th) < 5.2; i++) {
+          const dt = 0.02; th += om * dt; px += sp * Math.sin(th) * dt; py += sp * Math.cos(th) * dt; len += Math.abs(sp) * dt;
+          if (i % 3 === 0) pts.push([ox + px * S, oy - 24 - py * S]);
+        }
+        d = pts.length ? 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join(' L') : '';
+        if (pts.length > 2) {
+          const [ax, ay] = pts[pts.length - 2], [bx, by] = pts[pts.length - 1], L = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / L, uy = (by - ay) / L;
+          head = `M${bx + ux * 8} ${by + uy * 8} L${bx - uy * 5} ${by + ux * 5} L${bx + uy * 5} ${by - ux * 5} Z`;
+        }
+      }
+      panel.querySelector('.trail').setAttribute('d', d);
+      panel.querySelector('.trailhead').setAttribute('d', head);
     };
     const set = v => { this.setValue(Math.max(-100, Math.min(100, Math.round(v)))); if (this.htmlInput_) this.htmlInput_.value = steerText(Number(this.getValue())); draw(); };
     const svg = panel.querySelector('.dial');
