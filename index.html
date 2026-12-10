@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.62">
+<meta name="app-version" content="2026.12.10.63">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -390,13 +390,12 @@
   .xypanel .cell.on { background: #fff !important; color: #691ff0; }
   .xynote { color: #fff; font-size: 12px; opacity: .8; margin-top: 10px; text-align: center; max-width: 224px; }
   .pianopanel { padding: 10px 14px 12px; color: #fff; }
-  .pianohead { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 8px; font-size: 14px; }
-  .pianohead .oct { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.15) !important; color: #fff; font-size: 11px; }
-  .pianohead .oct:disabled { opacity: .3; cursor: default; }
-  .pianopanel .keys { position: relative; width: 280px; height: 120px; }
-  .pianopanel .wk { position: absolute; top: 0; width: 38px; height: 120px; background: #fff !important; border-radius: 0 0 7px 7px !important; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 7px !important; color: #555; font-size: 12px; font-weight: 700; }
+  .pianopanel .keys { position: relative; height: 112px; }
+  .octheads { position: relative; height: 20px; margin-bottom: 4px; }
+  .octlab { position: absolute; top: 0; text-align: center; font-size: 12.5px; font-weight: 800; color: rgba(255,255,255,.85); border-bottom: 2px solid rgba(255,255,255,.3); }
+  .pianopanel .wk { position: absolute; top: 0; height: 112px; background: #fff !important; border-radius: 0 0 7px 7px !important; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 7px !important; color: #555; font-size: 10px; font-weight: 700; }
   .pianopanel .wk.on { background: #ffe066 !important; }
-  .pianopanel .bk { position: absolute; top: 0; width: 24px; height: 72px; background: #23262f !important; border-radius: 0 0 5px 5px !important; z-index: 1; }
+  .pianopanel .bk { position: absolute; top: 0; width: 16px; height: 68px; background: #23262f !important; border-radius: 0 0 5px 5px !important; z-index: 1; }
   .pianopanel .bk.on { background: #ffcf00 !important; }
   .pianopanel .wk:hover:not(.on) { background: #f0eaff !important; } .pianopanel .bk:hover:not(.on) { background: #444 !important; }
   .pianonow { text-align: center; margin-top: 8px; font-size: 14px; font-weight: 800; }
@@ -823,6 +822,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.63', '鋼琴改成低音、中音、高音三組一起排開，不用切換'],
   ['2026.12.10.62', '鋼琴試聽音色調柔一點（介於原本的悶和刺耳之間）'],
   ['2026.12.10.61', '打開連線視窗等畫面時，先收起積木上開著的選單（不會再蓋在視窗上）'],
   ['2026.12.10.60', '鋼琴：按下琴鍵馬上變黃色、數字馬上更新；試聽改 0.5 秒'],
@@ -1686,20 +1686,26 @@ class NoteField extends Blockly.FieldNumber {
     Blockly.DropDownDiv.getContentDiv().appendChild(panel);
     Blockly.DropDownDiv.setColour(darker(col, 0.72), darker(col, 0.72));
     const v0 = Math.round(Number(this.getValue())) || 60;
-    this.oct = Math.max(3, Math.min(5, Math.floor(v0 / 12) - 1));
     let cur = v0;   // 目前選的音（自己記著，不靠編輯中的輸入框）
+    // 低音、中音、高音三組一起排開（48～83），不用切換
+    const W = 26, octs = [3, 4, 5];
     const draw = () => {
-      const v = cur, base = (this.oct + 1) * 12;
+      const v = cur;
       const whites = [0, 2, 4, 5, 7, 9, 11], blacks = [[1, 0], [3, 1], [6, 3], [8, 4], [10, 5]];
-      let keys = whites.map((k, i) => `<button class="wk${base + k === v ? ' on' : ''}" data-n="${base + k}" style="left:${i * 40}px" aria-label="${OCT_NAME[this.oct]} ${SOLFA[k]}"><span>${SOLFA[k]}</span></button>`).join('');
-      keys += blacks.map(([k, i]) => `<button class="bk${base + k === v ? ' on' : ''}" data-n="${base + k}" style="left:${i * 40 + 27}px" aria-label="${OCT_NAME[this.oct]} ${SOLFA[k]}"></button>`).join('');
-      panel.innerHTML = `<div class="pianohead"><button class="oct" data-d="-1" ${this.oct <= 3 ? 'disabled' : ''} aria-label="低一組">◀</button><b>${OCT_NAME[this.oct]}</b><button class="oct" data-d="1" ${this.oct >= 5 ? 'disabled' : ''} aria-label="高一組">▶</button></div><div class="keys">${keys}</div><div class="pianonow">${SOLFA[((v % 12) + 12) % 12]}（${v}）</div>`;
+      let keys = '', heads = '';
+      octs.forEach((o, oi) => {
+        const base = (o + 1) * 12, x0 = oi * 7 * W;
+        heads += `<span class="octlab" style="left:${x0}px;width:${7 * W}px">${OCT_NAME[o]}</span>`;
+        keys += whites.map((k, i) => `<button class="wk${base + k === v ? ' on' : ''}" data-n="${base + k}" style="left:${x0 + i * W}px;width:${W - 2}px" aria-label="${OCT_NAME[o]} ${SOLFA[k]}"><span>${SOLFA[k]}</span></button>`).join('');
+        keys += blacks.map(([k, i]) => `<button class="bk${base + k === v ? ' on' : ''}" data-n="${base + k}" style="left:${x0 + i * W + W - 8}px" aria-label="${OCT_NAME[o]} ${SOLFA[k]}"></button>`).join('');
+      });
+      const oc = Math.floor(v / 12) - 1;
+      panel.innerHTML = `<div class="octheads" style="width:${21 * W}px">${heads}</div><div class="keys" style="width:${21 * W}px">${keys}</div><div class="pianonow">${OCT_NAME[oc] || ''} ${SOLFA[((v % 12) + 12) % 12]}（${v}）</div>`;
       panel.querySelectorAll('.wk, .bk').forEach(k => k.addEventListener('pointerdown', ev => {
         ev.preventDefault(); ev.stopPropagation();
         const n = +k.dataset.n; cur = n; previewNote(n, 0.5);   // 試聽固定 0.5 秒
         if (this.setEditorValue_) this.setEditorValue_(n); else this.setValue(n); if (this.htmlInput_) this.htmlInput_.value = String(n); draw();
       }));
-      panel.querySelectorAll('.oct').forEach(b => b.onclick = () => { this.oct = Math.max(3, Math.min(5, this.oct + +b.dataset.d)); draw(); });
     };
     draw();
     Blockly.DropDownDiv.showPositionedByField(this, () => {});
