@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.28">
+<meta name="app-version" content="2026.12.10.29">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -155,6 +155,12 @@
   .slotsec.picking .slotstrip.wide button.cur { box-shadow: none; }
   .danger { background: #e5484d; color: #fff; border: none; border-radius: 999px; padding: 8px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
   .danger:hover:not(:disabled) { background: #d23b40; } .danger:disabled { background: #f3c4c6; cursor: default; }
+  .slotask { text-align: center; padding: 4px 0 2px; }
+  .ghostbtn { border: 1.5px solid #c7cbd3; background: #fff; color: var(--ink); border-radius: 999px; padding: 8px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+  .ghostbtn:hover:not(:disabled) { background: #f4f5f7; } .ghostbtn:disabled { color: var(--ink-3); cursor: default; }
+  .slotsec.unknown .slotstrip, .slotsec.unknown .legend, .slotsec.unknown .normalbtns, .slotsec.unknown > .note { display: none; }
+  .slotsec:not(.unknown) .slotask { display: none; }
+  .slotcard .scanlink { background: none; border: none; color: #2f7de1; font-size: 13px; font-weight: 600; padding: 0 4px; cursor: pointer; }
   .slotsec .note { font-size: 12px; color: var(--ink-3); margin-top: 8px; text-align: center; }
   .portstrip { position: absolute; top: 24px; left: 174px; z-index: 15; display: flex; align-items: flex-start; gap: 10px; }
   .portstrip .items { display: flex; gap: 16px; }
@@ -426,6 +432,7 @@
             <div class="sechd"><b>主機裡的程式</b><span class="legend"><i class="sq full"></i>有程式<i class="sq"></i>空的</span><span class="grow"></span><span class="muted" id="dashSlotState"></span>
               <span class="normalbtns"><button class="rename" id="btnClearMode">清空程式</button><button class="rename" id="btnRescan">重新查詢</button></span>
               <span class="pickbtns"><button class="rename" id="btnPickAll">全選有程式的</button><button class="rename" id="btnPickCancel">取消</button></span></div>
+            <div class="slotask" id="slotAsk"><button class="ghostbtn" id="btnScanFirst">查詢哪幾格有程式</button><div class="note">會借用第 19 格查詢，查完自動清空。</div></div>
             <div class="slotstrip wide" id="dashSlotStrip"></div>
             <div class="pickbar"><button class="danger" id="btnClearPicked" disabled>清空選取的格子</button></div>
             <div class="note">第 19 格留給編輯器查詢用，查的時候會被覆蓋再清空。</div>
@@ -595,7 +602,7 @@ function renderSlotInfo() {
   let txt, full = false;
   if (!connected) txt = '連線後會顯示哪幾格有程式';
   else if (scanning) txt = '正在查哪幾格有程式…';
-  else if (!slotFilled) txt = '還不知道這格有沒有程式';
+  else if (!slotFilled) txt = '還不知道哪幾格有程式 <button class="scanlink" id="btnScanCard">查詢</button>';
   else { full = slotFilled.has(currentSlot); txt = full ? '這格有程式' : '這格是空的'; }
   st.className = 'slotstate' + (full ? ' full' : '');
   st.innerHTML = `<span class="dot"></span>${txt}`;
@@ -605,9 +612,13 @@ function renderSlotInfo() {
   // 資訊頁：清空模式時，選到的格子變紅色
   $('dashSlotStrip').innerHTML = Array.from({ length: SLOTS }, (_, k) =>
     `<button data-k="${k}" class="${slotFilled && slotFilled.has(k) ? 'full' : ''}${k === currentSlot ? ' cur' : ''}${clearMode && picked.has(k) ? ' pick' : ''}" aria-pressed="${clearMode ? picked.has(k) : false}" aria-label="格子 ${k}${slotFilled ? (slotFilled.has(k) ? '，有程式' : '，空的') : ''}">${k}</button>`).join('');
-  $('dashSlotState').textContent = clearing || (scanning ? '正在查詢…' : clearMode ? '點格子選擇要清空的' : '');
+  $('dashSlotState').textContent = clearing || (scanning && slotFilled ? '正在查詢…' : clearMode ? '點格子選擇要清空的' : '');
   $('btnRescan').disabled = $('btnClearMode').disabled = scanning || !!clearing || !connected;
   document.querySelector('.slotsec').classList.toggle('picking', clearMode);
+  document.querySelector('.slotsec').classList.toggle('unknown', !slotFilled);
+  $('btnScanFirst').disabled = scanning || !connected;
+  $('btnScanFirst').textContent = scanning ? '正在查詢…' : '查詢哪幾格有程式';
+  const sc = $('btnScanCard'); if (sc) sc.onclick = e => { e.stopPropagation(); scanSlots(); };
   const n = picked.size;
   $('btnClearPicked').disabled = !n || !!clearing;
   $('btnClearPicked').textContent = clearing ? '清空中…' : n ? `清空選取的 ${n} 格` : '清空選取的格子';
@@ -646,7 +657,7 @@ $('btnClearPicked').onclick = async () => {
   toast(`已清空 ${list.length} 格`);
   clearing = ''; busy = false; clearMode = false; picked.clear(); renderSlotInfo();
 };
-$('btnRescan').onclick = () => scanSlots();
+$('btnRescan').onclick = $('btnScanFirst').onclick = () => scanSlots();
 async function scanSlots() {
   if (!connected || busy || scanning) return;
   scanning = true; busy = true; renderSlotInfo();
@@ -664,7 +675,7 @@ async function scanSlots() {
   scanResolve = null; scanning = false; busy = false; renderSlotInfo();
 }
 function closeSlotCard() { $('slotCard').hidden = true; $('slotBtn').setAttribute('aria-expanded', 'false'); }
-$('slotBtn').onclick = e => { e.stopPropagation(); if (e.detail) $('slotBtn').blur(); const open = $('slotCard').hidden; $('slotCard').hidden = !open; $('slotBtn').setAttribute('aria-expanded', String(open)); if (open) { renderSlotInfo(); if (connected && !slotFilled) scanSlots(); } };
+$('slotBtn').onclick = e => { e.stopPropagation(); if (e.detail) $('slotBtn').blur(); const open = $('slotCard').hidden; $('slotCard').hidden = !open; $('slotBtn').setAttribute('aria-expanded', String(open)); if (open) renderSlotInfo(); };
 $('slotPrev').onclick = () => moveSlot(-1);
 $('slotNext').onclick = () => moveSlot(1);
 $('slotCard').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') moveSlot(-1); if (e.key === 'ArrowRight') moveSlot(1); if (e.key === 'Escape') closeSlotCard(); });
@@ -678,6 +689,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.29', '哪幾格有程式改成按了才查；還沒查過只顯示「查詢」按鈕'],
   ['2026.12.10.28', '主機資訊頁加「清空程式」：可以一格一格選，也可以全選有程式的格子'],
   ['2026.12.10.27', 'AI 分類移到積木分類最後面'],
   ['2026.12.10.26', '左上角裝置列和連線按鈕垂直置中'],
@@ -806,7 +818,7 @@ function setConn(on, name) {
   $('portStrip').hidden = !on;
   renderSlotInfo();
 }
-function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); wireSig = null; renderSlotInfo(); if (connected && !slotFilled) scanSlots(); }
+function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); wireSig = null; renderSlotInfo(); }
 function closeHub() { $('hubModal').hidden = true; stopRename(false); if (!clearing) { clearMode = false; picked.clear(); } }
 // ---------- 主機狀態：請主機定時回報電量、角度、各連接埠的裝置和數值（官方 DeviceNotification）----------
 let watching = false;
