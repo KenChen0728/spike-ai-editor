@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.65">
+<meta name="app-version" content="2026.12.10.66">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -822,6 +822,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.66', '積木抽屜裡的回報積木（例如「A 位置」）跟上面的積木左邊對齊'],
   ['2026.12.10.65', '音量調低時主機不會完全沒聲音（1%～100% 對應主機 30～100）'],
   ['2026.12.10.64', '鋼琴按太快時，前一個音會先停掉，不會連在一起'],
   ['2026.12.10.63', '鋼琴改成低音、中音、高音三組一起排開，不用切換'],
@@ -2067,6 +2068,8 @@ ws.addChangeListener(e => {
   ws.getAllBlocks(false).forEach(b => { if (b.type === 'lt_pixel') { const f = b.getField('XY'); if (f && f.syncFromInputs) f.syncFromInputs(); } });
 });
 syncMenuZoom();
+// 積木抽屜裡，圓角的回報積木（例如「A 位置」）預設會往左縮一個凸耳的寬度，看起來沒對齊；改成跟上面的積木左邊對齊
+try { const fl = ws.getToolbox().getFlyout(); fl.tabWidth_ = 0; } catch (_) {}
 $('vIn').onclick = () => ws.zoomCenter(1);
 $('vOut').onclick = () => ws.zoomCenter(-1);
 $('vFit').onclick = () => { if (ws.getTopBlocks(false).length) ws.zoomToFit(); else { ws.setScale(1.0); ws.scrollCenter(); } };
