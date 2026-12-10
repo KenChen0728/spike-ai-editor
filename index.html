@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.27">
+<meta name="app-version" content="2026.12.10.28">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -146,6 +146,15 @@
   .legend .sq.full { background: #7d828c; border-color: #7d828c; margin-left: 0; }
   .slotstrip.wide { grid-template-columns: repeat(19, 28px); gap: 4px; margin-top: 0; }
   .slotstrip.wide button { height: 28px; font-size: 12px; }
+  .slotsec .pickbtns, .slotsec .pickbar { display: none; }
+  .slotsec.picking .pickbtns { display: inline; } .slotsec.picking .normalbtns, .slotsec.picking .legend { display: none; }
+  .slotsec.picking .pickbar { display: block; text-align: center; margin-top: 10px; }
+  .slotsec.picking .note { display: none; }
+  .slotstrip.wide button.pick { background: #fdecec; border-color: #e5484d; color: #c62828; }
+  .slotstrip.wide button.full.pick { background: #e5484d; border-color: #e5484d; color: #fff; }
+  .slotsec.picking .slotstrip.wide button.cur { box-shadow: none; }
+  .danger { background: #e5484d; color: #fff; border: none; border-radius: 999px; padding: 8px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+  .danger:hover:not(:disabled) { background: #d23b40; } .danger:disabled { background: #f3c4c6; cursor: default; }
   .slotsec .note { font-size: 12px; color: var(--ink-3); margin-top: 8px; text-align: center; }
   .portstrip { position: absolute; top: 24px; left: 174px; z-index: 15; display: flex; align-items: flex-start; gap: 10px; }
   .portstrip .items { display: flex; gap: 16px; }
@@ -414,8 +423,11 @@
             <div class="col right"><div class="port" data-p="1"></div><div class="port" data-p="3"></div><div class="port" data-p="5"></div></div>
           </div>
           <div class="slotsec">
-            <div class="sechd"><b>主機裡的程式</b><span class="legend"><i class="sq full"></i>有程式<i class="sq"></i>空的</span><span class="grow"></span><span class="muted" id="dashSlotState"></span><button class="rename" id="btnRescan">重新查詢</button></div>
+            <div class="sechd"><b>主機裡的程式</b><span class="legend"><i class="sq full"></i>有程式<i class="sq"></i>空的</span><span class="grow"></span><span class="muted" id="dashSlotState"></span>
+              <span class="normalbtns"><button class="rename" id="btnClearMode">清空程式</button><button class="rename" id="btnRescan">重新查詢</button></span>
+              <span class="pickbtns"><button class="rename" id="btnPickAll">全選有程式的</button><button class="rename" id="btnPickCancel">取消</button></span></div>
             <div class="slotstrip wide" id="dashSlotStrip"></div>
+            <div class="pickbar"><button class="danger" id="btnClearPicked" disabled>清空選取的格子</button></div>
             <div class="note">第 19 格留給編輯器查詢用，查的時候會被覆蓋再清空。</div>
           </div>
           <div class="donebtns"><button class="solid" id="hubOk">完成</button></div>
@@ -589,11 +601,51 @@ function renderSlotInfo() {
   st.innerHTML = `<span class="dot"></span>${txt}`;
   const tiles = Array.from({ length: SLOTS }, (_, k) =>
     `<button data-k="${k}" class="${slotFilled && slotFilled.has(k) ? 'full' : ''}${k === currentSlot ? ' cur' : ''}" aria-label="格子 ${k}${slotFilled ? (slotFilled.has(k) ? '，有程式' : '，空的') : ''}">${k}</button>`).join('');
-  $('slotStrip').innerHTML = tiles; $('dashSlotStrip').innerHTML = tiles;
-  $('dashSlotState').textContent = scanning ? '正在查詢…' : '';
-  $('btnRescan').disabled = scanning || !connected;
+  $('slotStrip').innerHTML = tiles;
+  // 資訊頁：清空模式時，選到的格子變紅色
+  $('dashSlotStrip').innerHTML = Array.from({ length: SLOTS }, (_, k) =>
+    `<button data-k="${k}" class="${slotFilled && slotFilled.has(k) ? 'full' : ''}${k === currentSlot ? ' cur' : ''}${clearMode && picked.has(k) ? ' pick' : ''}" aria-pressed="${clearMode ? picked.has(k) : false}" aria-label="格子 ${k}${slotFilled ? (slotFilled.has(k) ? '，有程式' : '，空的') : ''}">${k}</button>`).join('');
+  $('dashSlotState').textContent = clearing || (scanning ? '正在查詢…' : clearMode ? '點格子選擇要清空的' : '');
+  $('btnRescan').disabled = $('btnClearMode').disabled = scanning || !!clearing || !connected;
+  document.querySelector('.slotsec').classList.toggle('picking', clearMode);
+  const n = picked.size;
+  $('btnClearPicked').disabled = !n || !!clearing;
+  $('btnClearPicked').textContent = clearing ? '清空中…' : n ? `清空選取的 ${n} 格` : '清空選取的格子';
+  const filled = slotFilled ? [...slotFilled].filter(k => k < SLOTS) : [];
+  $('btnPickAll').textContent = filled.length && filled.every(k => picked.has(k)) ? '全部取消' : '全選有程式的';
+  $('btnPickAll').disabled = !filled.length || !!clearing;
 }
-$('dashSlotStrip').onclick = $('slotStrip').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = +b.dataset.k; const dir = k > currentSlot ? 1 : k < currentSlot ? -1 : 0; currentSlot = k; renderSlot(dir); };
+let clearMode = false, clearing = '';
+const picked = new Set();
+$('slotStrip').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = +b.dataset.k; const dir = k > currentSlot ? 1 : k < currentSlot ? -1 : 0; currentSlot = k; renderSlot(dir); };
+$('dashSlotStrip').onclick = e => {
+  const b = e.target.closest('button'); if (!b || clearing) return; const k = +b.dataset.k;
+  if (clearMode) { picked.has(k) ? picked.delete(k) : picked.add(k); renderSlotInfo(); return; }
+  const dir = k > currentSlot ? 1 : k < currentSlot ? -1 : 0; currentSlot = k; renderSlot(dir);
+};
+$('btnClearMode').onclick = () => { clearMode = true; picked.clear(); renderSlotInfo(); };
+$('btnPickCancel').onclick = () => { clearMode = false; picked.clear(); renderSlotInfo(); };
+$('btnPickAll').onclick = () => {
+  const filled = slotFilled ? [...slotFilled].filter(k => k < SLOTS) : [];
+  if (filled.every(k => picked.has(k))) picked.clear(); else filled.forEach(k => picked.add(k));
+  renderSlotInfo();
+};
+$('btnClearPicked').onclick = async () => {
+  if (!connected || busy || !picked.size) return;
+  const list = [...picked].sort((a, b) => a - b);
+  if (!confirm(`清空主機的第 ${list.join('、')} 格？裡面的程式會被刪掉，沒辦法復原。`)) return;
+  busy = true;
+  let done = 0, i = 0;
+  try { await send([0x1E, 0x01, 0]); await waitFor(0x1F, 1500); } catch (_) {} // 先停掉正在跑的程式
+  for (const k of list) {
+    clearing = `清空中 ${++i}/${list.length}`; renderSlotInfo();
+    try { await send([0x46, k]); const r = await waitFor(0x47, 2000); if (r[1] === 0) done++; if (slotFilled) slotFilled.delete(k); }
+    catch (e) { log(`⚠ 清空第 ${k} 格沒有回應`); }
+  }
+  log(`已清空第 ${list.join('、')} 格（其中 ${done} 格原本有程式）`);
+  toast(`已清空 ${list.length} 格`);
+  clearing = ''; busy = false; clearMode = false; picked.clear(); renderSlotInfo();
+};
 $('btnRescan').onclick = () => scanSlots();
 async function scanSlots() {
   if (!connected || busy || scanning) return;
@@ -626,6 +678,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.28', '主機資訊頁加「清空程式」：可以一格一格選，也可以全選有程式的格子'],
   ['2026.12.10.27', 'AI 分類移到積木分類最後面'],
   ['2026.12.10.26', '左上角裝置列和連線按鈕垂直置中'],
   ['2026.12.10.25', '拿掉積木區背景的作品名稱浮水印'],
@@ -754,7 +807,7 @@ function setConn(on, name) {
   renderSlotInfo();
 }
 function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); wireSig = null; renderSlotInfo(); if (connected && !slotFilled) scanSlots(); }
-function closeHub() { $('hubModal').hidden = true; stopRename(false); }
+function closeHub() { $('hubModal').hidden = true; stopRename(false); if (!clearing) { clearMode = false; picked.clear(); } }
 // ---------- 主機狀態：請主機定時回報電量、角度、各連接埠的裝置和數值（官方 DeviceNotification）----------
 let watching = false;
 async function watchHub(on) {
