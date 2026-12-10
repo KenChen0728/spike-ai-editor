@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1855">
+<meta name="app-version" content="2026.12.10-1905">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -127,6 +127,21 @@
   .port .lbl { font-size: 12px; color: var(--ink-3); font-weight: 700; }
   .port .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; border: 1px solid rgba(0,0,0,.15); }
   .port.empty { opacity: 0; }
+  .board { position: relative; }
+  .wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .wires path { fill: none; stroke: #9aa0ad; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .wires circle { fill: #9aa0ad; }
+  .wires { z-index: 2; }
+  .bighub .pl.on { fill: #2f7de1; }
+  .probe { text-align: center; margin: 6px 0 16px; }
+  .probe .ghost { font-size: 13px; border: 1.5px solid var(--line); background: #fff; color: var(--ink-2); border-radius: 999px; padding: 7px 16px; font-weight: 600; cursor: pointer; }
+  .probe .ghost:hover { background: #f4f5f7; }
+  .probegrid { display: grid; grid-template-columns: repeat(10, 34px); gap: 6px; justify-content: center; margin-top: 10px; }
+  .probegrid span { height: 34px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: #f1f2f5; color: #9aa0ad; line-height: 1.05; }
+  .probegrid span small { font-size: 9.5px; font-weight: 500; }
+  .probegrid span.s0 { background: #e3f6ea; color: #1b8a4b; }
+  .probegrid span.s1 { background: #f1f2f5; color: #9aa0ad; }
+  .probegrid span.sx { background: #fff4d6; color: #a86b00; }
   .modal .sheet:focus { outline: none; }
   .donebtns .solid { background: var(--ink); color: #fff; }
   @media (max-width: 640px) { .ways { grid-template-columns: 1fr; } .modal .sheet { padding: 28px 18px 20px; } }
@@ -356,18 +371,22 @@
             <div class="imuvals" id="imuVals">—</div>
             <select id="imuMode" aria-label="顯示的主機資料"><option value="tilt">傾角</option><option value="face">方向</option><option value="gyro">陀螺儀速率</option><option value="acc">加速度</option></select>
           </div>
-          <div class="board">
+          <div class="board"><svg class="wires" id="wires"></svg>
             <div class="col left"><div class="port" data-p="0"></div><div class="port" data-p="2"></div><div class="port" data-p="4"></div></div>
             <svg class="bighub" viewBox="0 0 168 240" aria-label="主機">
               <rect x="10" y="6" width="148" height="228" rx="16" fill="#fff" stroke="#dfe2e8" stroke-width="2"/>
               <circle cx="24" cy="20" r="5" fill="#e6e8ec"/><circle cx="144" cy="20" r="5" fill="#e6e8ec"/><circle cx="24" cy="220" r="5" fill="#e6e8ec"/><circle cx="144" cy="220" r="5" fill="#e6e8ec"/>
               <circle cx="134" cy="38" r="9" fill="#fff" stroke="#3b8ff5" stroke-width="2.4"/>
               <g fill="#eef0f3"><rect class="px" data-i="0" x="44" y="60" width="13" height="13" rx="2.5"/><rect class="px" data-i="1" x="60" y="60" width="13" height="13" rx="2.5"/><rect class="px" data-i="2" x="76" y="60" width="13" height="13" rx="2.5"/><rect class="px" data-i="3" x="92" y="60" width="13" height="13" rx="2.5"/><rect class="px" data-i="4" x="108" y="60" width="13" height="13" rx="2.5"/><rect class="px" data-i="5" x="44" y="76" width="13" height="13" rx="2.5"/><rect class="px" data-i="6" x="60" y="76" width="13" height="13" rx="2.5"/><rect class="px" data-i="7" x="76" y="76" width="13" height="13" rx="2.5"/><rect class="px" data-i="8" x="92" y="76" width="13" height="13" rx="2.5"/><rect class="px" data-i="9" x="108" y="76" width="13" height="13" rx="2.5"/><rect class="px" data-i="10" x="44" y="92" width="13" height="13" rx="2.5"/><rect class="px" data-i="11" x="60" y="92" width="13" height="13" rx="2.5"/><rect class="px" data-i="12" x="76" y="92" width="13" height="13" rx="2.5"/><rect class="px" data-i="13" x="92" y="92" width="13" height="13" rx="2.5"/><rect class="px" data-i="14" x="108" y="92" width="13" height="13" rx="2.5"/><rect class="px" data-i="15" x="44" y="108" width="13" height="13" rx="2.5"/><rect class="px" data-i="16" x="60" y="108" width="13" height="13" rx="2.5"/><rect class="px" data-i="17" x="76" y="108" width="13" height="13" rx="2.5"/><rect class="px" data-i="18" x="92" y="108" width="13" height="13" rx="2.5"/><rect class="px" data-i="19" x="108" y="108" width="13" height="13" rx="2.5"/><rect class="px" data-i="20" x="44" y="124" width="13" height="13" rx="2.5"/><rect class="px" data-i="21" x="60" y="124" width="13" height="13" rx="2.5"/><rect class="px" data-i="22" x="76" y="124" width="13" height="13" rx="2.5"/><rect class="px" data-i="23" x="92" y="124" width="13" height="13" rx="2.5"/><rect class="px" data-i="24" x="108" y="124" width="13" height="13" rx="2.5"/></g>
-              <text x="28" y="73" class="pl">A</text><text x="134" y="73" class="pl">B</text><text x="28" y="121" class="pl">C</text><text x="134" y="121" class="pl">D</text><text x="28" y="169" class="pl">E</text><text x="134" y="169" class="pl">F</text>
+              <text x="28" y="73" class="pl" data-p="0">A</text><text x="134" y="73" class="pl" data-p="1">B</text><text x="28" y="121" class="pl" data-p="2">C</text><text x="134" y="121" class="pl" data-p="3">D</text><text x="28" y="169" class="pl" data-p="4">E</text><text x="134" y="169" class="pl" data-p="5">F</text>
               <rect x="44" y="190" width="80" height="22" rx="11" fill="#f4f5f7" stroke="#dfe2e8" stroke-width="1.5"/>
               <circle cx="84" cy="201" r="15" fill="#fff" stroke="#22b35e" stroke-width="3"/>
             </svg>
             <div class="col right"><div class="port" data-p="1"></div><div class="port" data-p="3"></div><div class="port" data-p="5"></div></div>
+          </div>
+          <div class="probe">
+            <button class="ghost" id="btnProbe">查哪幾格有程式（測試中）</button>
+            <div class="probegrid" id="probeGrid" hidden></div>
           </div>
           <div class="donebtns"><button class="solid" id="hubOk">完成</button></div>
         </div>
@@ -519,6 +538,7 @@ renderSlot(0);
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1905', '主機狀態：裝置和主機字母之間畫連接線；加「查哪幾格有程式」測試按鈕'],
   ['2026.12.10-1855', '連線後顯示主機狀態：電量、角度、點陣燈、A～F 接了什麼和即時數值'],
   ['2026.12.10-1844', '格子卡片標題改成「下載到 SPIKE Prime 主機」'],
   ['2026.12.10-1842', '格子卡片標題顯示主機名稱；加入「清空這格程式」'],
@@ -635,7 +655,7 @@ function setConn(on, name) {
   else { watching = false; closeHub(); }
 }
 function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); if (connected) watchHub(true); }
-function closeHub() { $('hubModal').hidden = true; watchHub(false); }
+function closeHub() { $('hubModal').hidden = true; watchHub(false); wireSig = null; }
 // ---------- 主機狀態：請主機定時回報電量、角度、各連接埠的裝置和數值（官方 DeviceNotification）----------
 let watching = false;
 async function watchHub(on) {
@@ -655,7 +675,27 @@ const DEV_ICON = {
   distance: '<svg viewBox="0 0 30 30"><rect x="9" y="12.5" width="12" height="4" fill="#9aa0ad"/><circle cx="8.5" cy="15" r="6" fill="#fff" stroke="#9aa0ad" stroke-width="2"/><circle cx="8.5" cy="15" r="2.8" fill="none" stroke="#9aa0ad" stroke-width="1.5"/><circle cx="21.5" cy="15" r="6" fill="#fff" stroke="#9aa0ad" stroke-width="2"/><circle cx="21.5" cy="15" r="2.8" fill="none" stroke="#9aa0ad" stroke-width="1.5"/></svg>',
   light: '<svg viewBox="0 0 30 30"><rect x="5" y="5" width="20" height="20" rx="3" fill="none" stroke="#9aa0ad" stroke-width="1.8"/><g fill="#9aa0ad"><rect x="9" y="9" width="3" height="3"/><rect x="13.5" y="9" width="3" height="3"/><rect x="18" y="9" width="3" height="3"/><rect x="9" y="13.5" width="3" height="3"/><rect x="13.5" y="13.5" width="3" height="3"/><rect x="18" y="13.5" width="3" height="3"/><rect x="9" y="18" width="3" height="3"/><rect x="13.5" y="18" width="3" height="3"/><rect x="18" y="18" width="3" height="3"/></g></svg>',
 };
-let lastImu = null;
+let lastImu = null, wireSig = null;
+// 從每個有接東西的連接埠，畫一條線連到主機上對應的字母
+function drawWires() {
+  const svg = $('wires'); if (!svg || $('hubModal').hidden) return;
+  const box = svg.getBoundingClientRect();
+  let out = '';
+  document.querySelectorAll('.bighub .pl').forEach(t => t.classList.remove('on'));
+  document.querySelectorAll('.board .port:not(.empty)').forEach(el => {
+    const dev = el.querySelector('.dev'), t = document.querySelector(`.bighub .pl[data-p="${el.dataset.p}"]`);
+    if (!dev || !t) return;
+    t.classList.add('on');
+    const d = dev.getBoundingClientRect(), r = t.getBoundingClientRect();
+    const left = el.parentElement.classList.contains('left');
+    const x1 = (left ? d.right : d.left) - box.left, y1 = d.top + d.height / 2 - box.top;
+    const x2 = (left ? r.left - 4 : r.right + 4) - box.left, y2 = r.top + r.height / 2 - box.top;
+    const mx = x1 + (x2 - x1) * 0.5;
+    out += `<path d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/><circle cx="${x2}" cy="${y2}" r="3"/>`;
+  });
+  svg.innerHTML = out;
+}
+window.addEventListener('resize', () => requestAnimationFrame(drawWires));
 function renderImu() {
   if (!lastImu) return;
   const m = $('imuMode').value, v = lastImu;
@@ -683,6 +723,8 @@ function onDevices(p) {
     else if (t === 0x0E) ports[m[1]] = { icon: 'light', val: '', sub: '3×3 燈' };
     i += n;
   }
+  const sig = Object.keys(ports).join(',');
+  if (sig !== wireSig) { wireSig = sig; requestAnimationFrame(drawWires); }
   document.querySelectorAll('.board .port').forEach(el => {
     const d = ports[el.dataset.p], L = 'ABCDEF'[el.dataset.p];
     el.classList.toggle('empty', !d);
@@ -1189,6 +1231,22 @@ $('btnClearSlot').onclick = async () => {
     log(r[1] === 0 ? `已清空格子 ${slot}` : `格子 ${slot} 原本就是空的`);
   } catch (e) { toast('清空失敗：' + e.message); }
   busy = false;
+};
+
+// 實驗：對每一格送「停止」，記下主機的回覆，看有程式和沒程式的格子回得一不一樣
+$('btnProbe').onclick = async () => {
+  if (!connected || busy) return;
+  busy = true; $('btnProbe').disabled = true;
+  const g = $('probeGrid'); g.hidden = false; g.innerHTML = '';
+  const res = [];
+  for (let k = 0; k < 20; k++) {
+    let st = '—';
+    try { await send([0x1E, 0x01, k]); const r = await waitFor(0x1F, 1500); st = r[1]; } catch (_) { st = '無'; }
+    res.push(st);
+    g.insertAdjacentHTML('beforeend', `<span class="${st === 0 ? 's0' : st === 1 ? 's1' : 'sx'}">${k}<small>${st === 0 ? '接受' : st === 1 ? '拒絕' : st}</small></span>`);
+  }
+  log('查格子（對每格送停止，主機回覆 0=接受 1=拒絕）：' + res.map((v, k) => `${k}:${v}`).join(' '));
+  busy = false; $('btnProbe').disabled = false;
 };
 
 // =====================================================================
