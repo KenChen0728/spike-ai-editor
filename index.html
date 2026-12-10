@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.43">
+<meta name="app-version" content="2026.12.10.44">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -787,6 +787,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.44', '轉向示意圖改成動畫：車子沿著路線走到轉完的位置，一直重播'],
   ['2026.12.10.43', '選連接埠時，沒插馬達的埠變淡（連線時）'],
   ['2026.12.10.42', '轉向示意圖：加車頭三角形，轉完的位置改黃色虛線框；急彎時放大'],
   ['2026.12.10.41', '轉向示意圖：虛線畫出兩個輪子各自走的路，半透明是轉完的位置，黃色 ✕ 是繞著轉的中心'],
@@ -1425,8 +1426,8 @@ class SteerField extends Blockly.FieldNumber {
       + `<g class="knob"><circle r="12" fill="#fff" stroke="rgba(255,255,255,.45)" stroke-width="4"/><path class="karrow" d="M0 5V-5M-4 -1L0 -5L4 -1" stroke="${darker(col, 0.75)}" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`
       + `<div class="steerrow"><button class="round" data-d="-1" aria-label="往左一點">−</button><b class="steerval"></b><button class="round" data-d="1" aria-label="往右一點">＋</button></div></div>`
       + `<div class="carcol"><svg class="carview" viewBox="0 0 172 150" width="172" height="150">`
-      + `<g class="scene"><g class="ghosts"></g>${robotSvg(dk, WL, WR)}<path class="trail" fill="none" stroke="#fff" stroke-width="2.2" stroke-dasharray="4 4" stroke-linecap="round"/><path class="trailhead" fill="#fff"/><g class="pivot"></g></g></svg>`
-      + `<div class="wheelspd"></div><div class="carnote">白色虛線是兩個輪子走的路，<span class="pv">黃色框</span>是轉完的位置（三角形是車頭），<span class="pv">✕</span> 是繞著轉的中心。</div></div>`;
+      + `<g class="scene"><g class="ghosts"></g><g class="mover">${robotSvg(dk, WL, WR)}</g><path class="trail" fill="none" stroke="#fff" stroke-width="2.2" stroke-dasharray="4 4" stroke-linecap="round"/><path class="trailhead" fill="#fff"/><g class="pivot"></g></g></svg>`
+      + `<div class="wheelspd"></div><div class="carnote">車子會沿著白色虛線走到<span class="pv">黃色框</span>（三角形是車頭），<span class="pv">✕</span> 是繞著轉的中心。</div></div>`;
     const draw = () => {
       const v = Number(this.getValue()), ang = v * 1.6, r = ang * Math.PI / 180;
       const x = C + Math.sin(r) * R, y = C - Math.cos(r) * R;
@@ -1441,11 +1442,12 @@ class SteerField extends Blockly.FieldNumber {
       panel.querySelector('.wheelspd').textContent = `左輪 ${Math.round(vL * 100)}%　右輪 ${Math.round(vR * 100)}%`;
       // 畫兩個輪子各自走的路（虛線＋箭頭），半透明的是車子轉完的位置，黃色 ✕ 是繞著轉的中心
       const ox = 86, oy = 108, half = 22.5;
-      let d = '', head = '', ghosts = '', pivot = '';
+      let d = '', head = '', ghosts = '', pivot = '', anim = () => '';
       const arrowAt = (ex, ey, ux, uy) => `M${ex + ux * 7} ${ey + uy * 7} L${ex - uy * 4.5} ${ey + ux * 4.5} L${ex + uy * 4.5} ${ey - ux * 4.5} Z`;
       if (Math.abs(vL - vR) < 1e-6) {
         [-half, half].forEach(dx => { d += `M${ox + dx} ${oy - 16} L${ox + dx} ${oy - 90} `; head += arrowAt(ox + dx, oy - 90, 0, -1); });
         ghosts = `<g transform="translate(0 -72)">${robotSvg(dk, WL, WR, 1, false, true)}</g>`;
+        anim = t => `translate(0 ${-72 * t})`;
       } else {
         const Rc = half * (vL + vR) / (vL - vR);            // 正的＝中心在右邊
         const cw = vL > vR ? 1 : -1;                         // 1＝順時針（往右轉）
@@ -1462,6 +1464,7 @@ class SteerField extends Blockly.FieldNumber {
           head += arrowAt(bx, by, (bx - ax) / L, (by - ay) / L);
         });
         ghosts = `<g transform="rotate(${cw * phi} ${px} ${py})">${robotSvg(dk, WL, WR, 1, false, true)}</g>`;
+        anim = t => `rotate(${cw * phi * t} ${px} ${py})`;
         if (Math.abs(Rc) < 6) {   // 原地打轉：外面再加一個大圓弧箭頭，方向比較清楚
           const r0 = 42, a0 = -90 - cw * 10, a1 = -90 + cw * 100, t0 = a0 * Math.PI / 180, t1 = a1 * Math.PI / 180;
           d += `M${ox + r0 * Math.cos(t0)} ${oy + r0 * Math.sin(t0)} A${r0} ${r0} 0 0 ${cw > 0 ? 1 : 0} ${ox + r0 * Math.cos(t1)} ${oy + r0 * Math.sin(t1)} `;
@@ -1472,6 +1475,7 @@ class SteerField extends Blockly.FieldNumber {
       const tight = Math.abs(vL - vR) > 1e-6 && Math.abs(half * (vL + vR) / (vL - vR)) < 30;
       panel.querySelector('.scene').setAttribute('transform', tight ? 'translate(86 96) scale(1.45) translate(-86 -108)' : '');
       panel.querySelector('.ghosts').innerHTML = ghosts;
+      this.anim_ = anim;
       panel.querySelector('.pivot').innerHTML = pivot;
       panel.querySelector('.trail').setAttribute('d', d);
       panel.querySelector('.trailhead').setAttribute('d', head);
@@ -1483,6 +1487,16 @@ class SteerField extends Blockly.FieldNumber {
     svg.addEventListener('pointermove', ev => { if (svg.hasPointerCapture(ev.pointerId)) fromPointer(ev); });
     panel.querySelectorAll('.round').forEach(b => b.onclick = () => set(Number(this.getValue()) + Number(b.dataset.d)));
     draw();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const t0 = performance.now();
+    const tick = now => {
+      if (!panel.isConnected) return;
+      const T = 1800, P = 700, k = ((now - t0) % (T + P)) / T, t = Math.min(1, k);
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;   // 慢慢開始、慢慢停
+      const m = panel.querySelector('.mover'); if (m && this.anim_) m.setAttribute('transform', still ? '' : this.anim_(e));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
     Blockly.DropDownDiv.showPositionedByField(this, () => {});
   }
 }
