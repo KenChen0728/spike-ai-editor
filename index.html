@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.56">
+<meta name="app-version" content="2026.12.10.57">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -820,6 +820,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.57', '鋼琴鍵盤試聽：按下就響，修正沒有聲音的問題'],
   ['2026.12.10.56', '聲音：嗶聲改成「播放音符」，點開是鋼琴鍵盤；新增開始播放音符、兒歌、音量、電腦說話'],
   ['2026.12.10.55', '點陣位置的座標數字改成滑鼠移上去才顯示'],
   ['2026.12.10.54', '選擇器面板不會再出現捲動軸'],
@@ -1661,10 +1662,11 @@ let _actx = null;
 function previewNote(n) {
   try {
     _actx = _actx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = _actx.createOscillator(), g = _actx.createGain(), t = _actx.currentTime;
+    if (_actx.state !== 'running') _actx.resume();   // 瀏覽器可能先把聲音暫停，要在點擊時叫醒
+    const o = _actx.createOscillator(), g = _actx.createGain(), t = _actx.currentTime + 0.03;
     o.type = 'triangle'; o.frequency.value = 440 * Math.pow(2, (n - 69) / 12);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-    o.connect(g).connect(_actx.destination); o.start(t); o.stop(t + 0.4);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    o.connect(g).connect(_actx.destination); o.start(t); o.stop(t + 0.5);
   } catch (_) {}
 }
 class NoteField extends Blockly.FieldNumber {
@@ -1683,9 +1685,10 @@ class NoteField extends Blockly.FieldNumber {
       let keys = whites.map((k, i) => `<button class="wk${base + k === v ? ' on' : ''}" data-n="${base + k}" style="left:${i * 40}px" aria-label="${OCT_NAME[this.oct]} ${SOLFA[k]}"><span>${SOLFA[k]}</span></button>`).join('');
       keys += blacks.map(([k, i]) => `<button class="bk${base + k === v ? ' on' : ''}" data-n="${base + k}" style="left:${i * 40 + 27}px" aria-label="${OCT_NAME[this.oct]} ${SOLFA[k]}"></button>`).join('');
       panel.innerHTML = `<div class="pianohead"><button class="oct" data-d="-1" ${this.oct <= 3 ? 'disabled' : ''} aria-label="低一組">◀</button><b>${OCT_NAME[this.oct]}</b><button class="oct" data-d="1" ${this.oct >= 5 ? 'disabled' : ''} aria-label="高一組">▶</button></div><div class="keys">${keys}</div><div class="pianonow">${SOLFA[((v % 12) + 12) % 12]}（${v}）</div>`;
-      panel.querySelectorAll('.wk, .bk').forEach(k => k.onclick = () => {
-        const n = +k.dataset.n; this.setValue(n); if (this.htmlInput_) this.htmlInput_.value = String(n); previewNote(n); draw();
-      });
+      panel.querySelectorAll('.wk, .bk').forEach(k => k.addEventListener('pointerdown', ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        const n = +k.dataset.n; previewNote(n); this.setValue(n); if (this.htmlInput_) this.htmlInput_.value = String(n); draw();
+      }));
       panel.querySelectorAll('.oct').forEach(b => b.onclick = () => { this.oct = Math.max(3, Math.min(5, this.oct + +b.dataset.d)); draw(); });
     };
     draw();
