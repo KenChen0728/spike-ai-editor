@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.63">
+<meta name="app-version" content="2026.12.10.64">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -822,6 +822,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.64', '鋼琴按太快時，前一個音會先停掉，不會連在一起'],
   ['2026.12.10.63', '鋼琴改成低音、中音、高音三組一起排開，不用切換'],
   ['2026.12.10.62', '鋼琴試聽音色調柔一點（介於原本的悶和刺耳之間）'],
   ['2026.12.10.61', '打開連線視窗等畫面時，先收起積木上開著的選單（不會再蓋在視窗上）'],
@@ -1665,12 +1666,15 @@ Blockly.fieldRegistry.register('field_xypick', XYPickField);
 // ---- 音符：白色橢圓可以直接打數字，點開是鋼琴鍵盤（Do Re Mi…），按琴鍵會先在電腦上試聽 ----
 const SOLFA = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
 const OCT_NAME = { 3: '低音', 4: '中音', 5: '高音' };
-let _actx = null;
+let _actx = null, _prev = null;
 function previewNote(n, dur = 0.8) {
   try {
     _actx = _actx || new (window.AudioContext || window.webkitAudioContext)();
     if (_actx.state !== 'running') _actx.resume();   // 瀏覽器可能先把聲音暫停，要在點擊時叫醒
+    // 按太快時，先把上一個還在響的音收掉（很快淡出，不會有爆音）
+    if (_prev) { try { const now = _actx.currentTime; _prev.g.gain.cancelScheduledValues(now); _prev.g.gain.setValueAtTime(_prev.g.gain.value, now); _prev.g.gain.exponentialRampToValueAtTime(0.0001, now + 0.03); _prev.o.stop(now + 0.04); } catch (_) {} }
     const o = _actx.createOscillator(), g = _actx.createGain(), t = _actx.currentTime + 0.03;
+    _prev = { o, g };
     o.type = 'square'; o.frequency.value = 440 * Math.pow(2, (n - 69) / 12);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.01); g.gain.setValueAtTime(0.2, t + Math.max(0.05, dur - 0.12)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     const f = _actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.min(2600, o.frequency.value * 4); f.Q.value = 0.5;   // 方波太刺耳：濾掉高頻，介於清亮和柔和之間
