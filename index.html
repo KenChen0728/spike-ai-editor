@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.64">
+<meta name="app-version" content="2026.12.10.65">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -822,6 +822,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.65', '音量調低時主機不會完全沒聲音（1%～100% 對應主機 30～100）'],
   ['2026.12.10.64', '鋼琴按太快時，前一個音會先停掉，不會連在一起'],
   ['2026.12.10.63', '鋼琴改成低音、中音、高音三組一起排開，不用切換'],
   ['2026.12.10.62', '鋼琴試聽音色調柔一點（介於原本的悶和刺耳之間）'],
@@ -1853,10 +1854,10 @@ F['lt_clear'] = () => { need.add('light_matrix'); return `light_matrix.clear()\n
 F['lt_pixel'] = b => { need.add('light_matrix'); return `light_matrix.set_pixel(int(${V(b, 'X', '1')}) - 1, int(${V(b, 'Y', '1')}) - 1, int(${V(b, 'B', '100')}))\n`; };
 F['lt_center'] = b => { need.add('light'); need.add('color'); return `light.color(light.POWER, color.${b.getFieldValue('C')})\n`; };
 // 聲音
-F['snd_beep'] = b => { need.add('sound'); need.add('snd'); return `await sound.beep(_hz(${V(b, 'NOTE', '60')}), int((${V(b, 'S', '0.2')}) * 1000), _vol[0])\n`; };
+F['snd_beep'] = b => { need.add('sound'); need.add('snd'); return `await sound.beep(_hz(${V(b, 'NOTE', '60')}), int((${V(b, 'S', '0.2')}) * 1000), _hv())\n`; };
 F['snd_stop'] = () => { need.add('sound'); return `sound.stop()\n`; };
 F['snd_note'] = b => [String(Math.round(Number(b.getFieldValue('NUM')) || 60)), O.ATOMIC];
-F['snd_beep_start'] = b => { need.add('sound'); need.add('snd'); return `sound.beep(_hz(${V(b, 'NOTE', '60')}), 600000, _vol[0])\n`; };
+F['snd_beep_start'] = b => { need.add('sound'); need.add('snd'); return `sound.beep(_hz(${V(b, 'NOTE', '60')}), 600000, _hv())\n`; };
 // 兒歌：[音符, 拍數]，0 是休止符（都是公版的傳統兒歌旋律）
 const SONGS = {
   star: [[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2],[67,1],[67,1],[65,1],[65,1],[64,1],[64,1],[62,2],[67,1],[67,1],[65,1],[65,1],[64,1],[64,1],[62,2],[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2]],
@@ -1866,7 +1867,7 @@ const SONGS = {
 };
 F['snd_song'] = b => { need.add('sound'); need.add('snd'); need.add('runloop');
   const notes = SONGS[b.getFieldValue('SONG')].map(([n, d]) => `(${n}, ${d})`).join(', ');
-  return `for _n, _d in [${notes}]:\n    await sound.beep(_hz(_n), int(_d * 420) - 30, _vol[0])\n    await runloop.sleep_ms(30)\n`; };
+  return `for _n, _d in [${notes}]:\n    await sound.beep(_hz(_n), int(_d * 420) - 30, _hv())\n    await runloop.sleep_ms(30)\n`; };
 F['snd_vol_set'] = b => { need.add('snd'); return `_vol[0] = max(0, min(100, int(${V(b, 'V', '100')})))\n`; };
 F['snd_vol_change'] = b => { need.add('snd'); return `_vol[0] = max(0, min(100, _vol[0] + int(${V(b, 'V', '-10')})))\n`; };
 F['snd_vol'] = () => { need.add('snd'); return ['_vol[0]', O.MEMBER]; };
@@ -1946,7 +1947,7 @@ function generatePython(ws) {
   if (hubMods.length) head += `from hub import ${hubMods.join(', ')}\n`;
   if (mods.length) head += `import ${mods.join(', ')}\n`;
   head += `\n# AI 辨識結果（網頁用 tunnel 傳進來）；@SAID 是電腦說完話的回報\n_ai = ""\n_said = [True]\ndef _on_ai(d):\n    global _ai\n    try:\n        t = bytes(d).decode()\n        if t == '@SAID':\n            _said[0] = True\n        else:\n            _ai = t\n    except Exception:\n        pass\nhub.config["module_tunnel"].callback(_on_ai)\n`;
-  if (need.has('snd')) head += `\n# 聲音：音量、音符換成頻率（60 是中音 Do）\n_vol = [100]\ndef _hz(n):\n    return int(440 * 2 ** ((n - 69) / 12))\n`;
+  if (need.has('snd')) head += `\n# 聲音：音量、音符換成頻率（60 是中音 Do）\n_vol = [100]\ndef _hz(n):\n    return int(440 * 2 ** ((n - 69) / 12))\n# 主機喇叭太小聲時會完全沒聲音，所以 1%～100% 對應到主機的 30～100\ndef _hv():\n    return 0 if _vol[0] <= 0 else int(30 + _vol[0] * 0.7)\n`;
   head += `\n# 回報主機裡哪幾格有程式（給編輯器顯示用）\n${slotListPy(-1)}`;
   head += `\n# 「停止」積木用\nclass _StopStack(Exception):\n    pass\n_runs = {}\ndef _stop_tasks(names):\n    for n in names:\n        _runs[n] = _runs.get(n, 0) + 1\ndef _chk(me, tok):\n    if _runs.get(me) != tok:\n        raise _StopStack\n`;
   head += `\n_t0 = [time.ticks_ms()]\n_spd = {}\n_mvspd = [50]\ndef _v(p, sign):\n    return int(_spd.get(p, 75) * 10 * sign)\ndef _mv(sign):\n    return int(_mvspd[0] * 10 * sign)\n`;
