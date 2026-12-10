@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPIKE AI 積木編輯器</title>
+<script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/blockly@11/msg/zh-hant.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.6/dist/knn-classifier.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #23262f; --ink-2: #5b6170; --ink-3: #9aa0ad;
+    --line: #e4e7ec; --canvas: #f5f6f8; --paper: #ffffff;
+    --lego: #ffcf00; --lego-deep: #e8b800; --stop: #e3342f; --ok: #1f9d55;
+    --ai: #2b2f3a; --eye: #ffcf00;
+    --font: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; font-family: var(--font); color: var(--ink); background: var(--paper); }
+  body { display: flex; flex-direction: column; font-size: 14px; }
+  button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid #2f7de1; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+  /* ---------- 頂列 ---------- */
+  .top { height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 16px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+  .mark { width: 32px; height: 32px; border-radius: 8px; background: var(--lego); display: grid; place-items: center; }
+  .mark svg { width: 22px; height: 22px; }
+  .appname { font-weight: 900; font-size: 17px; letter-spacing: .02em; white-space: nowrap; }
+  .projname { border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; width: 220px; font-size: 15px; font-weight: 500; color: var(--ink-2); background: transparent; }
+  .projname:hover { border-color: var(--line); }
+  .projname:focus { border-color: #2f7de1; color: var(--ink); outline: none; }
+  .spacer { flex: 1; }
+  .txtbtn { background: none; border: none; padding: 8px 12px; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+  .txtbtn:hover { background: var(--canvas); color: var(--ink); }
+  .txtbtn.on { background: var(--ink); color: #fff; }
+
+  /* ---------- 主區 ---------- */
+  .stage { flex: 1; display: flex; min-height: 0; }
+  .canvaswrap { flex: 1; position: relative; min-width: 0; }
+  #blocklyDiv { position: absolute; inset: 0; }
+
+  /* 連線泡泡（左上，跟 SPIKE App 同位置） */
+  .hubbtn { position: absolute; top: 16px; left: 110px; z-index: 15; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; padding: 0; }
+  .hubbtn .disc { width: 54px; height: 54px; border-radius: 50%; background: #ffd500; box-shadow: 0 2px 5px rgba(0,0,0,.18); display: grid; place-items: center; position: relative; }
+  .hubbtn .disc svg { width: 36px; height: 36px; }
+  .hubbtn .badge { position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; background: var(--ok); border: 2px solid #fff; display: none; place-items: center; color: #fff; font-size: 11px; font-weight: 900; }
+  .hubbtn.connected .disc { background: #fff; box-shadow: inset 0 0 0 3px var(--ok); }
+  .hubbtn.connected .badge { display: grid; }
+  .hubbtn .lbl { font-size: 15px; color: #6b6e75; font-weight: 400; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hubbtn:focus:not(:focus-visible) { outline: none; }
+  .modal { position: fixed; inset: 0; z-index: 100; background: rgba(35,38,47,.38); display: grid; place-items: center; padding: 20px; }
+  .modal .sheet { position: relative; background: #fff; border-radius: 20px; width: min(760px, 100%); padding: 34px 36px 26px; box-shadow: 0 24px 60px rgba(35,38,47,.25); }
+  .modal .x { position: absolute; right: 14px; top: 14px; width: 40px; height: 40px; border: none; background: none; border-radius: 10px; color: var(--ink-2); display: grid; place-items: center; }
+  .modal .x:hover { background: var(--canvas); color: var(--ink); }
+  .modal .x svg { width: 22px; height: 22px; }
+  .modal h2 { margin: 0 0 6px; font-size: 24px; font-weight: 900; text-align: center; }
+  .modal .lead { margin: 0 auto 24px; color: var(--ink-2); text-align: center; max-width: 40em; line-height: 1.6; text-wrap: balance; }
+  .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .way { background: var(--canvas); border: 2px solid transparent; border-radius: 16px; padding: 30px 18px 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; transition: border-color .15s, background .15s; }
+  .way:hover:not(:disabled) { border-color: var(--ink); background: #fff; }
+  .way:focus:not(:focus-visible) { outline: none; }
+  .hubart { width: 120px; height: 150px; overflow: visible; }
+  .hubart .ping { transform-origin: 122px 30px; animation: ping 1.6s ease-out infinite; }
+  @keyframes ping { 0% { transform: scale(.6); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+  .wname { font-size: 18px; font-weight: 900; }
+  .steps { font-size: 13.5px; color: var(--ink-2); line-height: 1.5; display: flex; flex-direction: column; gap: 6px; align-self: stretch; text-align: left; padding: 0 6px; }
+  .steps > span { display: flex; align-items: flex-start; gap: 8px; }
+  .steps b { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--lego); color: var(--ink); font-size: 11.5px; margin-top: 0; }
+  .modal .err { margin: 16px 0 0; padding: 10px 14px; border-radius: 10px; background: #fdecec; color: #a12622; font-size: 13.5px; line-height: 1.6; }
+  .modal .tip { margin: 16px 0 0; font-size: 12.5px; color: var(--ink-3); text-align: center; }
+  .okmark { width: 64px; height: 64px; border-radius: 50%; background: var(--ok); display: grid; place-items: center; margin: 6px auto 16px; }
+  .okmark svg { width: 34px; height: 34px; }
+  .donebtns { display: flex; justify-content: center; gap: 12px; }
+  .donebtns button { border-radius: 999px; padding: 10px 26px; font-weight: 700; border: none; }
+  .donebtns .ghost { background: #fdecec; color: #c62828; }
+  .donebtns .ghost:hover { background: #f9d6d6; }
+  .modal .sheet.compact { width: min(420px, 100%); padding: 30px 28px 26px; }
+  .modal .sheet:focus { outline: none; }
+  .donebtns .solid { background: var(--ink); color: #fff; }
+  @media (max-width: 640px) { .ways { grid-template-columns: 1fr; } .modal .sheet { padding: 28px 18px 20px; } }
+
+  /* 縮放、復原（左下，跟 SPIKE App 同位置） */
+  .viewbar { position: absolute; left: 110px; bottom: 22px; z-index: 15; display: flex; align-items: center; gap: 4px; }
+  .viewbar button { width: 40px; height: 40px; border: none; background: none; border-radius: 10px; color: #6b7180; display: grid; place-items: center; }
+  .viewbar button:hover:not(:disabled) { background: #e9ebef; color: var(--ink); }
+  .viewbar svg { width: 24px; height: 24px; }
+  .viewbar .sep { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
+  .trashhint { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 15; background: var(--ink); color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; pointer-events: none; }
+
+  /* 執行區（右下，跟 SPIKE App 同位置） */
+  .runbar { position: absolute; right: 22px; bottom: 22px; z-index: 30; display: flex; align-items: center; gap: 12px; }
+  .slotbtn { background: none; border: 2px solid transparent; border-radius: 8px; padding: 6px 6px 6px 8px; display: flex; align-items: center; gap: 4px; color: #8a8f99; }
+  .slotbtn:hover { background: #e9ebef; }
+  .slotbtn:focus:not(:focus-visible) { outline: none; }
+  .slotbtn svg.digits { height: 30px; width: auto; }
+  .slotbtn .chev { width: 12px; height: 12px; transition: transform .15s; }
+  .slotbtn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .slotcard { position: absolute; right: 64px; bottom: 96px; z-index: 32; width: 300px; background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(35,38,47,.16); padding: 16px 12px 14px; text-align: center; }
+  .slotcard .ttl { color: var(--ink-2); font-weight: 500; margin-bottom: 10px; }
+  .slotcard .body { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; }
+  .slotcard .arrow { background: none; border: 2px solid transparent; border-radius: 8px; height: 56px; display: grid; place-items: center; color: #6b7180; }
+  .slotcard .arrow:hover { background: #f0f1f4; color: var(--ink); }
+  .slotcard button:focus:not(:focus-visible) { outline: none; }
+  .slotcard .arrow svg { width: 22px; height: 22px; }
+  .slotcard .side { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .slotcard .dl { background: none; border: 2px solid transparent; border-radius: 8px; padding: 4px; color: #6b7180; }
+  .slotcard .dl:hover { background: #f0f1f4; color: var(--ink); }
+  .slotcard .dl svg { width: 20px; height: 20px; display: block; }
+  .hubpic { width: 96px; height: 132px; margin: 0 auto; border: 3px solid #7d828c; border-radius: 16px; position: relative; overflow: hidden; }
+  .hubpic::before { content: ""; position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: #7d828c; }
+  .hubpic::after { content: ""; position: absolute; bottom: 10px; left: 50%; width: 20px; height: 20px; margin-left: -13px; border-radius: 50%; border: 3px solid #7d828c; }
+  .hubpic .mx { position: absolute; left: 0; right: 0; top: 26px; display: flex; justify-content: center; }
+  .hubpic .mx svg { height: 62px; width: auto; }
+  .slotcard .note2 { font-size: 12px; color: var(--ink-3); margin-top: 10px; }
+  .round { border: none; border-radius: 50%; display: grid; place-items: center; }
+  .round { width: 58px; height: 58px; background: #c9ccd2; transition: background .15s, transform .1s; }
+  .round svg { fill: #fff; }
+  .round.stop.ready { background: var(--stop); }
+  .round.run.ready { background: var(--lego); box-shadow: 0 3px 0 var(--lego-deep); }
+  .round.run.ready svg { fill: var(--ink); }
+  .round:not(:disabled):active { transform: scale(.95); }
+  .round.run.busy { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 3px 0 var(--lego-deep), 0 0 0 8px rgba(255,207,0,.35); } }
+  .round svg { width: 24px; height: 24px; }
+
+  /* Python 面板（浮在積木區上） */
+  .codepanel { position: absolute; right: 22px; top: 16px; bottom: 110px; width: min(460px, 60%); z-index: 29; background: #1f2229; color: #e8e8e8; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
+  .codepanel header { padding: 10px 14px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; color: #fff; }
+  .codepanel header span { font-weight: 400; font-size: 12px; color: #9aa0ad; }
+  #codeBox { flex: 1; overflow: auto; margin: 0; padding: 0 14px 14px; font-family: Consolas, "Courier New", monospace; font-size: 12px; line-height: 1.55; white-space: pre; }
+
+  /* ---------- AI 抽屜 ---------- */
+  .drawer { width: 340px; flex-shrink: 0; border-left: 1px solid var(--line); background: var(--paper); display: flex; flex-direction: column; min-height: 0; }
+  .drawer-scroll { flex: 1; overflow-y: auto; padding: 16px 18px 20px; }
+  .dhead { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .dhead .eye { width: 30px; height: 30px; border-radius: 50%; background: var(--ai); display: grid; place-items: center; }
+  .dhead h2 { margin: 0; font-size: 17px; font-weight: 900; }
+  .dhead .sub { font-size: 12px; color: var(--ink-3); }
+  .lens { position: relative; background: var(--ai); border-radius: 18px; overflow: hidden; aspect-ratio: 4/3; }
+  .lens video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .lens video.mirror { transform: scaleX(-1); }
+  #roiCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #roiCanvas.drawing { pointer-events: auto; cursor: crosshair; touch-action: none; }
+  #camMsg { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; color: #d9dce3; text-align: center; padding: 20px; line-height: 1.6; }
+  #camMsg button { background: var(--lego); color: var(--ink); border: none; border-radius: 999px; padding: 8px 18px; font-weight: 700; }
+  .seen { position: absolute; left: 10px; bottom: 10px; right: 10px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+  .seen .chip { background: rgba(35,38,47,.82); color: #fff; border-radius: 999px; padding: 6px 12px 6px 8px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; backdrop-filter: blur(4px); }
+  .seen .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--ink-3); }
+  .lenstools { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .tool { background: var(--canvas); border: none; border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+  .tool:hover { color: var(--ink); background: #eceef2; }
+  .tool.on { background: var(--ink); color: #fff; }
+  .camsel { flex: 1; min-width: 0; border: none; background: var(--canvas); border-radius: 8px; padding: 6px 8px; font-size: 13px; color: var(--ink-2); }
+  .privacy { font-size: 12px; color: var(--ink-3); margin: 8px 2px 0; line-height: 1.5; }
+
+  .sec { margin-top: 22px; }
+  .sec h3 { font-size: 14px; font-weight: 900; margin: 0 0 4px; display: flex; align-items: center; justify-content: space-between; }
+  .sec p.help { font-size: 12.5px; color: var(--ink-2); margin: 0 0 10px; line-height: 1.6; }
+
+  .cls { display: grid; grid-template-columns: 14px 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .cls:last-child { border-bottom: none; }
+  .cls .sw { width: 14px; height: 14px; border-radius: 4px; }
+  .cls .name { border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; font-weight: 700; min-width: 0; background: transparent; }
+  .cls .name:hover { border-color: var(--line); }
+  .cls .name:focus { border-color: #2f7de1; outline: none; }
+  .cls .menu { display: flex; gap: 2px; }
+  .cls .menu button { background: none; border: none; color: var(--ink-3); padding: 4px 6px; border-radius: 6px; font-size: 12px; }
+  .cls .menu button:hover { background: var(--canvas); color: var(--ink); }
+  .cls .recrow { grid-column: 2 / 4; display: flex; align-items: center; gap: 10px; }
+  .rec { background: var(--ai); color: #fff; border: none; border-radius: 999px; padding: 7px 14px; font-weight: 700; font-size: 13px; user-select: none; -webkit-user-select: none; touch-action: none; display: inline-flex; align-items: center; gap: 7px; }
+  .rec::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #ff5a5a; }
+  .rec.active { background: var(--stop); }
+  .rec.active::before { background: #fff; }
+  .count { font-size: 13px; color: var(--ink-2); }
+  .count b { color: var(--ink); font-size: 15px; }
+  .meter { flex: 1; height: 6px; background: var(--canvas); border-radius: 3px; overflow: hidden; }
+  .meter > i { display: block; height: 100%; width: 0; transition: width .12s; }
+  .addcls { background: none; border: 1px dashed #c9ced8; color: var(--ink-2); border-radius: 10px; width: 100%; padding: 9px; font-weight: 500; margin-top: 8px; }
+  .addcls:hover { border-color: var(--ink-2); color: var(--ink); }
+
+  .switch { width: 100%; border: none; border-radius: 12px; padding: 12px; font-weight: 900; font-size: 15px; background: var(--ai); color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .switch.live { background: var(--lego); color: var(--ink); }
+  .switch .led { width: 10px; height: 10px; border-radius: 50%; background: #6b7180; }
+  .switch.live .led { background: var(--ok); box-shadow: 0 0 0 4px rgba(31,157,85,.25); }
+  details.more { margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+  details.more summary { cursor: pointer; font-weight: 500; padding: 4px 0; }
+  details.more .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  #log { background: var(--canvas); color: var(--ink-2); font-family: Consolas, monospace; font-size: 11.5px; height: 160px; overflow-y: auto; padding: 8px 10px; border-radius: 8px; white-space: pre-wrap; margin-top: 6px; line-height: 1.5; }
+  .logtools { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+
+  /* ---------- Blockly：分類欄做成 SPIKE 的圓點樣式 ---------- */
+  .blocklyToolboxDiv { background: #fff !important; border-right: 1px solid var(--line); padding-top: 8px; }
+  .blocklyToolboxCategory { margin: 0 !important; }
+  .blocklyTreeRow.rail { height: auto !important; line-height: 1.2 !important; padding: 9px 6px !important; margin: 2px 6px !important; border-radius: 12px; border: none !important; }
+  .blocklyTreeRow.rail .blocklyTreeRowContentContainer { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 5px; width: 100%; }
+  .blocklyTreeRow.rail .blocklyTreeIcon, .blocklyTreeRow.rail .blocklyTreeIconNone { display: none !important; }
+  .blocklyTreeRow.rail .blocklyTreeLabel { display: block; text-align: center; padding: 0 !important; margin: 0 !important; }
+  .blocklyTreeRow.rail:hover { background: var(--canvas) !important; }
+  .blocklyTreeRow.rail.sel { background: var(--canvas) !important; }
+  .rail-dot { width: 26px; height: 26px; border-radius: 50%; display: block; }
+  .blocklyTreeRow.rail .blocklyTreeLabel { font-family: var(--font) !important; font-size: 15px !important; font-weight: 500; color: var(--ink-2) !important; }
+  .blocklyTreeRow.rail.sel .blocklyTreeLabel { color: var(--ink) !important; font-weight: 700; }
+  .blocklyFlyoutLabelText { font-family: var(--font) !important; font-size: 20px !important; font-weight: 900 !important; fill: var(--ink) !important; }
+  .blocklyText, .blocklyFlyoutLabelText, .blocklyHtmlInput { font-family: var(--font) !important; }
+  .blocklyMainBackground { stroke: none !important; }
+  /* 積木上的下拉選單：深一點的膠囊底、白字（SPIKE 的樣子） */
+  .blocklyDropdownRect { fill: rgba(0,0,0,.16) !important; stroke: none !important; }
+  .blocklyDropdownRect + .blocklyDropdownText, .blocklyDropdownText { fill: #fff !important; }
+  .blocklyDropdownArrow { fill: #fff !important; }
+
+  @media (max-width: 900px) {
+    .stage { flex-direction: column; }
+    .drawer { width: 100%; height: 46%; border-left: none; border-top: 1px solid var(--line); }
+    .projname { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12c3-5 7-7.5 10-7.5S19 7 22 12c-3 5-7 7.5-10 7.5S5 17 2 12z" fill="#23262f"/><circle cx="12" cy="12" r="4" fill="#ffcf00"/><circle cx="12" cy="12" r="1.8" fill="#23262f"/></svg></div>
+  <span class="appname">SPIKE AI 積木編輯器</span>
+  <input class="projname" id="projName" value="未命名作品" aria-label="作品名稱">
+  <span class="spacer"></span>
+  <label class="txtbtn" style="cursor:pointer">開啟<input type="file" id="fileOpen" accept=".json" hidden></label>
+  <button class="txtbtn" id="btnSave">儲存</button>
+  <button class="txtbtn" id="btnCode">Python</button>
+  <button class="txtbtn on" id="btnDrawer">AI 模組</button>
+</div>
+
+<div class="stage">
+  <div class="canvaswrap">
+    <div id="blocklyDiv"></div>
+
+    <button class="hubbtn" id="hubBtn" aria-haspopup="dialog">
+      <span class="disc"><svg viewBox="0 0 24 24"><rect x="6.3" y="2.2" width="11.4" height="19.6" rx="1.9" fill="#fff" stroke="#7b7d82" stroke-width="1.8"/><circle cx="15.1" cy="5" r="1.2" fill="#7b7d82"/><circle cx="12" cy="17.5" r="2.1" fill="#fff" stroke="#7b7d82" stroke-width="1.7"/></svg><span class="badge">✓</span></span>
+      <span class="lbl" id="status">連線</span>
+    </button>
+    <div class="modal" id="hubModal" hidden role="dialog" aria-modal="true" aria-labelledby="hubTitle">
+      <div class="sheet" tabindex="-1">
+        <button class="x" id="hubClose" aria-label="關閉">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <div id="hubPick">
+          <h2 id="hubTitle">連線 SPIKE 主機</h2>
+          <p class="lead">主機一次只能連一個程式，先關掉 SPIKE App（包含瀏覽器裡的 SPIKE 分頁），再選連線方式。</p>
+          <div class="ways">
+            <button class="way" id="btnBle">
+              <svg class="hubart" viewBox="0 0 160 210" aria-hidden="true">
+            <rect x="14" y="10" width="132" height="190" rx="16" fill="#fff" stroke="#d5d9e0" stroke-width="2"/>
+            <circle cx="28" cy="24" r="4" fill="#d5d9e0"/><circle cx="132" cy="24" r="4" fill="#d5d9e0"/><circle cx="28" cy="186" r="4" fill="#d5d9e0"/><circle cx="132" cy="186" r="4" fill="#d5d9e0"/>
+            <rect x="44" y="52" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="60" y="52" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="76" y="52" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="92" y="52" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="108" y="52" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="44" y="68" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="60" y="68" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="76" y="68" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="92" y="68" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="108" y="68" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="44" y="84" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="60" y="84" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="76" y="84" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="92" y="84" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="108" y="84" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="44" y="100" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="60" y="100" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="76" y="100" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="92" y="100" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="108" y="100" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="44" y="116" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="60" y="116" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="76" y="116" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="92" y="116" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="108" y="116" width="11" height="11" rx="2" fill="#ffe7a8"/>
+            <rect x="40" y="148" width="80" height="22" rx="11" fill="#f1f3f6" stroke="#d5d9e0" stroke-width="1.5"/>
+            <circle cx="80" cy="159" r="15" fill="#fff" stroke="#d5d9e0" stroke-width="2"/>
+            <circle cx="122" cy="30" r="8" fill="#fff" stroke="#d5d9e0" stroke-width="2"/>
+            <circle cx="122" cy="30" r="5" fill="#2f9bff"/><circle class="ping" cx="122" cy="30" r="14" fill="none" stroke="#ffcf00" stroke-width="4"/><circle cx="80" cy="159" r="10" fill="#33c46a" opacity=".85"/>
+          </svg>
+              <span class="wname">藍牙</span>
+              <span class="steps"><span><b>1</b>按中間鍵開機</span><span><b>2</b>按右上角藍牙鍵，燈開始閃</span><span><b>3</b>按這張卡片，選你的主機</span></span>
+            </button>
+            <button class="way" id="btnUsb">
+              <svg class="hubart" viewBox="0 0 160 210" aria-hidden="true">
+            <rect x="14" y="10" width="132" height="190" rx="16" fill="#fff" stroke="#d5d9e0" stroke-width="2"/>
+            <circle cx="28" cy="24" r="4" fill="#d5d9e0"/><circle cx="132" cy="24" r="4" fill="#d5d9e0"/><circle cx="28" cy="186" r="4" fill="#d5d9e0"/><circle cx="132" cy="186" r="4" fill="#d5d9e0"/>
+            <rect x="44" y="52" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="60" y="52" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="76" y="52" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="92" y="52" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="108" y="52" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="44" y="68" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="60" y="68" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="76" y="68" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="92" y="68" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="108" y="68" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="44" y="84" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="60" y="84" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="76" y="84" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="92" y="84" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="108" y="84" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="44" y="100" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="60" y="100" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="76" y="100" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="92" y="100" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="108" y="100" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="44" y="116" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="60" y="116" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="76" y="116" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="92" y="116" width="11" height="11" rx="2" fill="#ffe7a8"/><rect x="108" y="116" width="11" height="11" rx="2" fill="#ffe7a8"/>
+            <rect x="40" y="148" width="80" height="22" rx="11" fill="#f1f3f6" stroke="#d5d9e0" stroke-width="1.5"/>
+            <circle cx="80" cy="159" r="15" fill="#fff" stroke="#d5d9e0" stroke-width="2"/>
+            <circle cx="122" cy="30" r="8" fill="#fff" stroke="#d5d9e0" stroke-width="2"/>
+            <rect x="72" y="0" width="16" height="14" rx="3" fill="#7d828c"/><path d="M80 0 V-14" stroke="#7d828c" stroke-width="5" stroke-linecap="round"/><circle cx="80" cy="159" r="10" fill="#33c46a" opacity=".85"/>
+          </svg>
+              <span class="wname">USB 線</span>
+              <span class="steps"><span><b>1</b>用 micro-USB 線接上電腦</span><span><b>2</b>按中間鍵開機</span><span><b>3</b>按這張卡片，選主機的連接埠</span></span>
+            </button>
+          </div>
+          <p class="err" id="hubErr" hidden></p>
+          <p class="tip">連不上的話，看主機中間按鈕的燈：亮白燈代表主機要更新，先用 SPIKE App 連一次並完成更新。</p>
+        </div>
+        <div id="hubDone" hidden>
+          <div class="okmark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <h2>已連上「<span id="hubName"></span>」</h2>
+          <p class="lead" id="hubInfo">可以開始寫程式了。</p>
+          <div class="donebtns"><button class="ghost" id="btnDisc">中斷連線</button><button class="solid" id="hubOk">完成</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="codepanel" id="codeCard" hidden>
+      <header>這組積木轉成的 Python <span>老師參考用，學生不用看</span></header>
+      <pre id="codeBox"></pre>
+    </div>
+
+    <div class="slotcard" id="slotCard" hidden role="dialog" aria-label="選擇格子">
+      <div class="ttl">存到主機的格子</div>
+      <div class="body">
+        <button class="arrow" id="slotPrev" aria-label="上一格"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+        <div class="hubpic"><div class="mx" id="slotBig"></div></div>
+        <div class="side">
+          <button class="arrow" id="slotNext" aria-label="下一格"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+          <button class="dl" id="btnDownload" title="只存進主機，先不執行" aria-label="只存進主機"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+        </div>
+      </div>
+      <div class="note2">主機上按左右鍵也能切換格子</div>
+    </div>
+
+    <div class="viewbar" aria-label="檢視">
+      <button id="vFit" title="把所有積木移到畫面中間"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
+      <button id="vOut" title="縮小"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M16.5 16.5L21 21"/></svg></button>
+      <button id="vIn" title="放大"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M16.5 16.5L21 21"/></svg></button>
+      <span class="sep"></span>
+      <button id="vUndo" title="復原"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button id="vRedo" title="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+    </div>
+    <div class="trashhint" id="trashHint" hidden>要刪除積木：拖回左邊的積木區放開</div>
+
+    <div class="runbar">
+      <button class="slotbtn" id="slotBtn" aria-haspopup="true" aria-expanded="false" title="選擇要存到主機的哪一格">
+        <span id="slotMini"></span>
+        <svg class="chev" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+      <button class="round stop" id="btnStop" disabled title="停止主機上的程式" aria-label="停止"><svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></svg></button>
+      <button class="round run" id="btnRun" title="存到主機並執行" aria-label="存到主機並執行"><svg viewBox="0 0 24 24"><path d="M8.5 5.5v13l10-6.5z"/></svg></button>
+    </div>
+  </div>
+
+  <aside class="drawer" id="drawer">
+    <div class="drawer-scroll">
+      <div class="dhead">
+        <span class="eye"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M2 12c3-5 7-7.5 10-7.5S19 7 22 12c-3 5-7 7.5-10 7.5S5 17 2 12z" fill="#fff"/><circle cx="12" cy="12" r="4" fill="#ffcf00"/><circle cx="12" cy="12" r="1.8" fill="#2b2f3a"/></svg></span>
+        <div><h2>AI 影像辨識</h2><div class="sub">先訓練 AI 認得物品，積木才能用「當 AI 辨識到」</div></div>
+      </div>
+
+      <div class="lens" id="videoWrap">
+        <video id="video" class="mirror" autoplay playsinline muted></video>
+        <canvas id="roiCanvas"></canvas>
+        <div class="seen" id="seen" hidden><span class="chip"><span class="dot" id="seenDot"></span><span id="bigResult">—</span></span></div>
+        <div id="camMsg">要用 AI 影像辨識時再開啟相機。只寫一般積木的話不用開。<button id="camStart">開啟相機</button></div>
+      </div>
+      <div class="lenstools">
+        <select class="camsel" id="camSelect" aria-label="選擇鏡頭"><option>尚未開啟鏡頭</option></select>
+        <button class="tool" id="btnReCam" title="重新偵測鏡頭">重新偵測</button>
+        <button class="tool" id="btnRoi">框選範圍</button>
+        <button class="tool" id="btnRoiClear" hidden>看整個畫面</button>
+        <button class="tool on" id="btnMirror" aria-pressed="true">鏡像</button>
+      </div>
+      <p class="privacy">畫面只在這台電腦上處理，不會上傳。拍人之前先取得同意。</p>
+
+      <div class="sec">
+        <h3>訓練</h3>
+        <p class="help">按住「錄製」，同時慢慢轉動物品，每一類錄 50 張以上。另外留一類「沒有東西」，只拍背景。</p>
+        <div id="classList"></div>
+        <button class="addcls" id="btnAdd">新增一類</button>
+      </div>
+
+      <div class="sec">
+        <button class="switch" id="btnRec" disabled><span class="led"></span><span id="recLabel">開始辨識</span></button>
+        <details class="more">
+          <summary>進階設定</summary>
+          <div class="row">門檻值 <input type="range" id="thr" min="50" max="95" step="5" value="80" style="flex:1"> <b id="thrVal">80%</b></div>
+          <div class="help" style="font-size:12px;color:#9aa0ad">AI 要多有把握才算數。調高比較不會誤判，但比較慢認出來。</div>
+        </details>
+        <details class="more">
+          <summary>紀錄</summary>
+          <div id="log"></div>
+          <div class="logtools"><button class="tool" id="btnCopy">複製</button><button class="tool" id="btnClear">清除</button></div>
+        </details>
+      </div>
+    </div>
+  </aside>
+</div>
+<input type="checkbox" id="mirror" checked hidden>
+
+<script>
+// =====================================================================
+// 小工具
+// =====================================================================
+const $ = id => document.getElementById(id);
+function log(msg) {
+  const t = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+  $('log').textContent += `[${t}] ${msg}\n`;
+  $('log').scrollTop = $('log').scrollHeight;
+}
+$('btnClear').onclick = () => $('log').textContent = '';
+$('btnCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('log').textContent); }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('log')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); }
+  $('btnCopy').textContent = '已複製'; setTimeout(() => $('btnCopy').textContent = '複製', 1500);
+};
+// ---------- 格子選擇（點陣數字，跟主機上顯示的一樣）----------
+let currentSlot = 0;
+const FONT = { 0: ['111', '101', '101', '101', '111'], 1: ['010', '110', '010', '010', '111'], 2: ['111', '001', '111', '100', '111'], 3: ['111', '001', '111', '001', '111'], 4: ['101', '101', '111', '001', '001'], 5: ['111', '100', '111', '001', '111'], 6: ['111', '100', '111', '101', '111'], 7: ['111', '001', '001', '001', '001'], 8: ['111', '101', '111', '101', '111'], 9: ['111', '101', '111', '001', '111'] };
+function digitSvg(n, color) {
+  const ds = String(n).split(''), cell = 10, gap = ds.length > 1 ? 12 : 0;
+  const w = ds.length * 3 * cell + (ds.length - 1) * gap;
+  let r = '';
+  ds.forEach((d, k) => FONT[d].forEach((row, y) => [...row].forEach((on, x) => {
+    if (on === '1') r += `<rect x="${k * (3 * cell + gap) + x * cell + 1}" y="${y * cell + 1}" width="${cell - 2}" height="${cell - 2}" rx="1.5" fill="${color}"/>`;
+  })));
+  return `<svg class="digits" viewBox="0 0 ${w} ${5 * cell}">${r}</svg>`;
+}
+function renderSlot(dir) {
+  $('slotMini').innerHTML = digitSvg(currentSlot, '#8a8f99');
+  const box = $('slotBig'), html = digitSvg(currentSlot, '#7d828c');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!dir || still || !box.animate) { box.innerHTML = html; return; }
+  // 數字切換動畫：舊的往旁邊滑出，新的從另一邊滑進來
+  box.animate([{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-dir * 36}px)`, opacity: 0 }], { duration: 110, easing: 'ease-in' }).onfinish = () => {
+    box.innerHTML = html;
+    box.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 160, easing: 'ease-out' });
+  };
+}
+function moveSlot(dir) { currentSlot = (currentSlot + dir + 20) % 20; renderSlot(dir); }
+function closeSlotCard() { $('slotCard').hidden = true; $('slotBtn').setAttribute('aria-expanded', 'false'); }
+$('slotBtn').onclick = e => { e.stopPropagation(); if (e.detail) $('slotBtn').blur(); const open = $('slotCard').hidden; $('slotCard').hidden = !open; $('slotBtn').setAttribute('aria-expanded', String(open)); };
+$('slotPrev').onclick = () => moveSlot(-1);
+$('slotNext').onclick = () => moveSlot(1);
+$('slotCard').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') moveSlot(-1); if (e.key === 'ArrowRight') moveSlot(1); if (e.key === 'Escape') closeSlotCard(); });
+document.addEventListener('click', e => { if (!$('slotCard').hidden && !$('slotCard').contains(e.target) && !$('slotBtn').contains(e.target)) closeSlotCard(); });
+renderSlot(0);
+
+// =====================================================================
+// SPIKE 連線（官方協定 lego.github.io/spike-prime-docs，已實機驗證）
+// =====================================================================
+const SERVICE = '0000fd02-0000-1000-8000-00805f9b34fb';
+const RX_CHAR = '0000fd02-0001-1000-8000-00805f9b34fb';
+const TX_CHAR = '0000fd02-0002-1000-8000-00805f9b34fb';
+let device = null, rx = null, port = null, writer = null, reader = null;
+let maxPacket = 20, maxChunkSize = 512, rxBuffer = [], connected = false, busy = false;
+const waiters = {};
+
+function cobsEncode(data) {
+  const out = []; let block = [];
+  for (const b of data) {
+    if (b <= 2) { out.push(block.length + 3 + 84 * b, ...block); block = []; }
+    else { block.push(b); if (block.length === 84) { out.push(0xFF, ...block); block = []; } }
+  }
+  out.push(block.length + 3, ...block);
+  return out;
+}
+function cobsDecode(buf) {
+  const out = []; let i = 0;
+  while (i < buf.length) {
+    const code = buf[i++];
+    if (code <= 2) throw new Error('COBS 碼錯誤');
+    let n, delim = null;
+    if (code === 0xFF) n = 84; else { delim = Math.floor((code - 3) / 84); n = (code - 3) % 84; }
+    for (let k = 0; k < n; k++) out.push(buf[i++]);
+    if (delim !== null && i < buf.length) out.push(delim);
+  }
+  return out;
+}
+const pack = data => Uint8Array.from([...cobsEncode(data).map(b => b ^ 0x03), 0x02]);
+function unpack(frame) { let b = frame; if (b[0] === 0x01) b = b.slice(1); return cobsDecode(b.map(x => x ^ 0x03)); }
+async function send(msg) {
+  const frame = pack(msg);
+  if (writer) { await writer.write(frame); return; }
+  for (let i = 0; i < frame.length; i += maxPacket) await rx.writeValueWithoutResponse(frame.slice(i, i + maxPacket));
+}
+function feed(v) {
+  for (const b of v) {
+    if (b === 0x02) { if (rxBuffer.length) { try { handle(unpack(rxBuffer)); } catch (e) {} } rxBuffer = []; }
+    else rxBuffer.push(b);
+  }
+}
+const u16 = (m, i) => m[i] | (m[i + 1] << 8);
+let consoleLine = '';
+function handle(m) {
+  if (waiters[m[0]]) { const w = waiters[m[0]]; delete waiters[m[0]]; w(m); }
+  switch (m[0]) {
+    case 0x01: maxPacket = u16(m, 9); maxChunkSize = u16(m, 13); log(`主機韌體 ${m[5]}.${m[6]}.${u16(m, 7)}`);
+      $('hubInfo').textContent = `主機韌體 ${m[5]}.${m[6]}.${u16(m, 7)}。可以開始寫程式了。`; break;
+    case 0x20: log(m[1] === 0 ? '主機：程式開始執行' : '主機：程式已停止'); break;
+    case 0x21: { // 主機印出的文字（程式錯誤會從這裡出來）
+      let end = m.indexOf(0, 1); if (end < 0) end = m.length;
+      const t = new TextDecoder().decode(Uint8Array.from(m.slice(1, end)));
+      consoleLine += t;
+      const lines = consoleLine.split('\n'); consoleLine = lines.pop();
+      lines.forEach(l => { if (l.trim()) log('主機訊息：' + l); });
+      break;
+    }
+  }
+}
+function waitFor(type, ms = 3000) {
+  return new Promise((res, rej) => { waiters[type] = res; setTimeout(() => { if (waiters[type] === res) { delete waiters[type]; rej(new Error('主機沒有回應')); } }, ms); });
+}
+function setConn(on, name) {
+  connected = on;
+  $('btnBle').disabled = on || !navigator.bluetooth;
+  $('btnUsb').disabled = on || !navigator.serial;
+  $('btnDisc').disabled = !on;
+  $('btnStop').disabled = !on;
+  $('status').textContent = on ? name : '連線';
+  $('hubBtn').classList.toggle('connected', on);
+  $('btnRun').classList.toggle('ready', on); $('btnStop').classList.toggle('ready', on);
+  $('hubBtn').title = on ? '已連線：' + name : '連線 SPIKE 主機';
+  $('hubPick').hidden = on; $('hubDone').hidden = !on;
+  document.querySelector('#hubModal .sheet').classList.toggle('compact', on);
+  if (on) $('hubName').textContent = name;
+  else closeHub();
+}
+function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); }
+function closeHub() { $('hubModal').hidden = true; }
+function hubError(msg) { $('hubErr').textContent = msg; $('hubErr').hidden = false; }
+$('hubBtn').onclick = e => { if (e.detail) $('hubBtn').blur(); openHub(); };
+$('hubClose').onclick = closeHub;
+$('hubOk').onclick = closeHub;
+$('hubModal').addEventListener('click', e => { if (e.target === $('hubModal')) closeHub(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('hubModal').hidden) closeHub(); });
+$('btnBle').onclick = async () => {
+  try {
+    device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+    device.addEventListener('gattserverdisconnected', () => { log('主機已中斷連線'); setConn(false); });
+    const svc = await (await device.gatt.connect()).getPrimaryService(SERVICE);
+    rx = await svc.getCharacteristic(RX_CHAR);
+    const tx = await svc.getCharacteristic(TX_CHAR);
+    await tx.startNotifications();
+    tx.addEventListener('characteristicvaluechanged', e => feed(new Uint8Array(e.target.value.buffer)));
+    setConn(true, device.name); log('藍牙已連上 ' + device.name);
+    await send([0x00]);
+  } catch (e) {
+    log('⚠ 藍牙連線失敗：' + e.message);
+    if (e.name !== 'NotFoundError' || !/cancel/i.test(e.message)) hubError('找不到主機。確認主機已開機、藍牙燈在閃，而且 SPIKE App 已經關掉，再按一次「藍牙」。');
+  }
+};
+$('btnUsb').onclick = async () => {
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    writer = port.writable.getWriter();
+    setConn(true, 'USB'); log('USB 已連上');
+    (async () => {
+      try { reader = port.readable.getReader(); while (true) { const { value, done } = await reader.read(); if (done) break; if (value) feed(value); } }
+      catch (e) {} finally { try { reader.releaseLock(); } catch (_) {} }
+    })();
+    await send([0x00]);
+  } catch (e) {
+    log('⚠ USB 連線失敗：' + e.message); writer = null;
+    if (e.name !== 'NotFoundError') hubError('連接埠打不開，通常是 SPIKE App 還開著。關掉 SPIKE App 後再按一次「USB 線」。');
+  }
+};
+$('btnDisc').onclick = async () => {
+  if (writer) {
+    try { await reader?.cancel(); } catch (_) {}
+    try { writer.releaseLock(); } catch (_) {}
+    try { await port.close(); } catch (_) {}
+    writer = null; setConn(false); log('USB 已中斷');
+  } else if (device?.gatt.connected) device.gatt.disconnect();
+};
+
+// ---------- 上傳程式（實驗 E 驗證過的流程）----------
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; } return t; })();
+function crc32(bytes, prev = 0) {
+  const pad = (4 - bytes.length % 4) % 4;
+  const data = pad ? [...bytes, ...new Array(pad).fill(0)] : bytes;
+  let c = (prev ^ 0xFFFFFFFF) >>> 0;
+  for (const b of data) c = CRC_TABLE[(c ^ b) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+const u32 = v => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
+async function uploadAndRun(slot, text, andRun = true) {
+  const data = Array.from(new TextEncoder().encode(text));
+  try { await send([0x1E, 0x01, slot]); await waitFor(0x1F, 1500); } catch (_) {}
+  // 先清空這一格：SPIKE App 存過的格子裡有它自己的檔案，不清掉的話主機可能還是跑舊程式
+  try { await send([0x46, slot]); const c = await waitFor(0x47, 2000); log(c[1] === 0 ? `已清空格子 ${slot}` : `格子 ${slot} 原本就是空的`); }
+  catch (_) { log('⚠ 清空格子沒有回應，繼續上傳'); }
+  const name = Array.from(new TextEncoder().encode('program.py'));
+  await send([0x0C, ...name, 0, slot, ...u32(crc32(data))]);
+  const r = await waitFor(0x0D);
+  if (r[1] !== 0) throw new Error('主機不接受上傳');
+  let running = 0;
+  for (let i = 0; i < data.length; i += maxChunkSize) {
+    const chunk = data.slice(i, i + maxChunkSize);
+    running = crc32(chunk, running);
+    await send([0x10, ...u32(running), chunk.length & 0xFF, chunk.length >> 8, ...chunk]);
+    const rr = await waitFor(0x11);
+    if (rr[1] !== 0) throw new Error('主機拒絕第 ' + (i / maxChunkSize + 1) + ' 段');
+  }
+  if (!andRun) return;
+  await send([0x1E, 0x00, slot]);
+  await waitFor(0x1F);
+}
+async function sendTunnel(text) {
+  if (!connected) return;
+  const b = Array.from(new TextEncoder().encode(text));
+  try { await send([0x32, b.length & 0xFF, b.length >> 8, ...b]); } catch (e) { log('⚠ 傳送失敗：' + e.message); }
+}
+
+// =====================================================================
+// AI 類別（積木選單會用到，要先定義）
+// =====================================================================
+let classes = [];
+let nextId = 1;
+const COLORS = ['#2f7de1', '#f08c00', '#2fa36b', '#8e5bd8', '#e0457b', '#12a3a3', '#8a6a4f', '#6b7180'];
+function aiOptions() {
+  return classes.length ? classes.map(c => [c.name || ('類別 ' + c.id), String(c.id)]) : [['（先新增類別）', '0']];
+}
+
+// =====================================================================
+// 積木定義（名稱照 SPIKE 文字積木，改成繁體中文、台灣用語）
+// =====================================================================
+const C = { motor: '#0090f5', move: '#ff4ccd', light: '#9966ff', sound: '#cf63cf', event: '#ffbf00', control: '#ffab19', sensor: '#4cbfe6', ai: '#2b2f3a' };
+// 積木前面的裝置圖示（照 SPIKE：白色裝置剪影 + 積木顏色的細節，右邊一條分隔線）
+const darker = (hex, k = 0.78) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.substr(i, 2), 16) * k).toString(16).padStart(2, '0')).join('');
+const iconSvg = (inner, colour, w = 26) => 'data:image/svg+xml,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w + 9} 34" width="${w + 9}" height="34">${inner}<rect x="${w + 6}" y="0" width="1.6" height="34" fill="${darker(colour)}"/></svg>`);
+const ICON = {
+  // 細節顏色用積木顏色再深一點（SPIKE 的做法）
+  motor: c => { const d = darker(c, 0.72);
+    return iconSvg(`<circle cx="13" cy="17" r="12.2" fill="#fff"/><circle cx="13" cy="10" r="3.4" fill="${d}"/><circle cx="13" cy="24" r="3.4" fill="${d}"/><circle cx="6" cy="17" r="3.4" fill="${d}"/><circle cx="20" cy="17" r="3.4" fill="${d}"/><rect x="12.1" y="15" width="1.8" height="4" rx=".4" fill="${d}"/><rect x="11" y="16.1" width="4" height="1.8" rx=".4" fill="${d}"/>`, c); },
+  move: c => { const d = darker(c, 0.72);
+    return iconSvg(`<circle cx="15.5" cy="20.5" r="10" fill="#fff" opacity=".55"/><circle cx="11.5" cy="15" r="10.2" fill="#fff"/><circle cx="11.5" cy="9.2" r="2.9" fill="${d}"/><circle cx="11.5" cy="20.8" r="2.9" fill="${d}"/><circle cx="5.7" cy="15" r="2.9" fill="${d}"/><circle cx="17.3" cy="15" r="2.9" fill="${d}"/><rect x="10.7" y="13.3" width="1.6" height="3.4" rx=".3" fill="${d}"/><rect x="9.8" y="14.2" width="3.4" height="1.6" rx=".3" fill="${d}"/>`, c); },
+  hub: c => { const d = darker(c, 0.72); let g = '';
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) g += `<rect x="${5.6 + x * 3.2}" y="${8 + y * 3.2}" width="2.4" height="2.4" fill="${d}"/>`;
+    return iconSvg(`<rect x="2" y="1.5" width="22" height="31" rx="2.6" fill="#fff"/><rect x="18.4" y="4.2" width="2.4" height="2.4" fill="${d}"/>${g}<circle cx="13" cy="28" r="1.9" fill="none" stroke="${d}" stroke-width="1.3"/>`, c); },
+  color: c => { const d = darker(c, 0.72);
+    return iconSvg(`<rect x="1" y="5" width="24" height="24" rx="3.5" fill="#fff"/><circle cx="13" cy="17" r="8.6" fill="none" stroke="${d}" stroke-width="1.4"/><circle cx="13" cy="17" r="6.6" fill="${d}"/>`, c); },
+  force: c => { const d = darker(c, 0.72);
+    return iconSvg(`<rect x="1" y="5" width="24" height="24" rx="3.5" fill="#fff"/><path d="M7.6 13.2a5.4 5.4 0 000 7.6l1.6-1.2a3.6 3.6 0 010-5.2z M18.4 13.2a5.4 5.4 0 010 7.6l-1.6-1.2a3.6 3.6 0 000-5.2z" fill="${d}"/><circle cx="13" cy="17" r="4.4" fill="${d}"/><path d="M13 14.9v4.2M10.9 17h4.2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>`, c); },
+  distance: c => { const d = darker(c, 0.72);
+    return iconSvg(`<rect x="1" y="8" width="30" height="18" rx="3.5" fill="#fff"/><rect x="9" y="13.4" width="14" height="3.4" fill="${d}"/><circle cx="9.5" cy="17" r="5.4" fill="#fff" stroke="${d}" stroke-width="1.8"/><circle cx="9.5" cy="17" r="2.6" fill="none" stroke="${d}" stroke-width="1.3"/><circle cx="22.5" cy="17" r="5.4" fill="#fff" stroke="${d}" stroke-width="1.8"/><circle cx="22.5" cy="17" r="2.6" fill="none" stroke="${d}" stroke-width="1.3"/>`, c, 32); },
+  start: c => iconSvg(`<path d="M7 9.5v15l12-7.5z" fill="#fff"/>`, c, 22),
+  ai: c => iconSvg(`<path d="M1 17c3.6-6 8-9 12-9s8.4 3 12 9c-3.6 6-8 9-12 9S4.6 23 1 17z" fill="#fff"/><circle cx="13" cy="17" r="4.8" fill="#ffcf00"/><circle cx="13" cy="17" r="2.1" fill="${c}"/>`, c),
+};
+// 每個積木用哪個裝置圖示（跟 SPIKE 一樣：亮燈、嗶聲、按鈕、角度都是主機圖示）
+const BLOCK_ICON = {
+  mot_run_for: 'motor', mot_goto: 'motor', mot_start: 'motor', mot_stop: 'motor', mot_speed: 'motor', mot_pos: 'motor',
+  mv_pair: 'move', mv_for: 'move', mv_start: 'move', mv_stop: 'move', mv_speed: 'move',
+  lt_show_for: 'hub', lt_show: 'hub', lt_write: 'hub', lt_clear: 'hub', lt_pixel: 'hub', lt_center: 'hub', snd_beep: 'hub',
+  evt_start: 'start', evt_button: 'hub', evt_color: 'color', evt_distance: 'distance', evt_force: 'force',
+  sen_color_is: 'color', sen_reflect: 'color', sen_force: 'force', sen_distance: 'distance', sen_button: 'hub', sen_tilt: 'hub', sen_reset_yaw: 'hub',
+};
+function withIcon(def) {
+  const key = BLOCK_ICON[def.type]; if (!key) return def;
+  const src = ICON[key](def.colour);
+  const w = key === 'distance' ? 41 : key === 'start' ? 31 : 35;
+  const msg = def.message0.replace(/%(\d+)/g, (m, d) => '%' + (Number(d) + 1));
+  return Object.assign({}, def, { message0: '%1 ' + msg, args0: [{ type: 'field_image', src, width: Math.round(w * 28 / 34), height: 28, alt: '' }, ...(def.args0 || [])] });
+}
+const PORTS = ['A', 'B', 'C', 'D', 'E', 'F'].map(p => [p, p]);
+const COLOR_OPTS = [['紅', 'RED'], ['綠', 'GREEN'], ['藍', 'BLUE'], ['黃', 'YELLOW'], ['白', 'WHITE'], ['黑', 'BLACK'], ['洋紅', 'MAGENTA'], ['紫', 'PURPLE'], ['天藍', 'AZURE'], ['青綠', 'TURQUOISE'], ['橘', 'ORANGE']];
+const IMAGES = [['開心', 'IMAGE_HAPPY'], ['微笑', 'IMAGE_SMILE'], ['難過', 'IMAGE_SAD'], ['生氣', 'IMAGE_ANGRY'], ['驚訝', 'IMAGE_SURPRISED'], ['睡覺', 'IMAGE_ASLEEP'], ['鬼臉', 'IMAGE_SILLY'], ['愛心', 'IMAGE_HEART'], ['小愛心', 'IMAGE_HEART_SMALL'], ['打勾', 'IMAGE_YES'], ['打叉', 'IMAGE_NO'], ['上箭頭', 'IMAGE_ARROW_N'], ['右箭頭', 'IMAGE_ARROW_E'], ['下箭頭', 'IMAGE_ARROW_S'], ['左箭頭', 'IMAGE_ARROW_W']];
+const num = name => ({ type: 'input_value', name, check: 'Number' });
+const any = name => ({ type: 'input_value', name });
+const dd = (name, options) => ({ type: 'field_dropdown', name, options });
+const deco = def => withIcon(def);
+const stmt = (o, colour) => deco(Object.assign({ previousStatement: null, nextStatement: null, colour, inputsInline: true }, o));
+const rep = (o, colour) => deco(Object.assign({ output: 'Number', colour, inputsInline: true }, o));
+const bool = (o, colour) => deco(Object.assign({ output: 'Boolean', colour, inputsInline: true }, o));
+const hat = (o, colour) => withIcon(Object.assign({ nextStatement: null, colour, inputsInline: true }, o));
+const HATS = ['evt_start', 'evt_button', 'evt_color', 'evt_distance', 'evt_force', 'ai_when'];
+
+Blockly.common.defineBlocksWithJsonArray([
+  // ---- 馬達 ----
+  stmt({ type: 'mot_run_for', message0: '%1 %2 轉動 %3 %4', args0: [dd('P', PORTS), dd('DIR', [['順時針 ↻', '1'], ['逆時針 ↺', '-1']]), num('N'), dd('U', [['圈', 'rot'], ['度', 'deg'], ['秒', 'sec']])] }, C.motor),
+  stmt({ type: 'mot_goto', message0: '%1 以 %2 轉到位置 %3', args0: [dd('P', PORTS), dd('DIR', [['最短路徑', 'SHORTEST_PATH'], ['順時針', 'CLOCKWISE'], ['逆時針', 'COUNTERCLOCKWISE']]), num('N')] }, C.motor),
+  stmt({ type: 'mot_start', message0: '%1 %2 啟動馬達', args0: [dd('P', PORTS), dd('DIR', [['順時針 ↻', '1'], ['逆時針 ↺', '-1']])] }, C.motor),
+  stmt({ type: 'mot_stop', message0: '%1 停止馬達', args0: [dd('P', PORTS)] }, C.motor),
+  stmt({ type: 'mot_speed', message0: '%1 將速度設為 %2 %%', args0: [dd('P', PORTS), num('N')] }, C.motor),
+  rep({ type: 'mot_pos', message0: '%1 位置', args0: [dd('P', PORTS)] }, C.motor),
+  // ---- 移動 ----
+  stmt({ type: 'mv_pair', message0: '將移動馬達設為 %1 + %2', args0: [dd('L', PORTS), dd('R', [['B', 'B'], ['A', 'A'], ['C', 'C'], ['D', 'D'], ['E', 'E'], ['F', 'F']])] }, C.move),
+  stmt({ type: 'mv_for', message0: '%1 移動 %2 %3', args0: [dd('DIR', [['前進 ↑', 'F'], ['後退 ↓', 'B'], ['左轉 ↺', 'L'], ['右轉 ↻', 'R']]), num('N'), dd('U', [['圈', 'rot'], ['度', 'deg'], ['秒', 'sec']])] }, C.move),
+  stmt({ type: 'mv_start', message0: '開始 %1 移動', args0: [dd('DIR', [['前進 ↑', 'F'], ['後退 ↓', 'B'], ['左轉 ↺', 'L'], ['右轉 ↻', 'R']])] }, C.move),
+  stmt({ type: 'mv_stop', message0: '停止移動' }, C.move),
+  stmt({ type: 'mv_speed', message0: '將移動速度設為 %1 %%', args0: [num('N')] }, C.move),
+  // ---- 燈光 ----
+  stmt({ type: 'lt_show_for', message0: '點亮 %1 %2 秒', args0: [dd('IMG', IMAGES), num('N')] }, C.light),
+  stmt({ type: 'lt_show', message0: '點亮 %1', args0: [dd('IMG', IMAGES)] }, C.light),
+  stmt({ type: 'lt_write', message0: '寫入 %1', args0: [any('T')] }, C.light),
+  stmt({ type: 'lt_clear', message0: '關閉點陣燈' }, C.light),
+  stmt({ type: 'lt_pixel', message0: '將 %1 , %2 處的點陣燈設為 %3 %%', args0: [num('X'), num('Y'), num('B')] }, C.light),
+  stmt({ type: 'lt_center', message0: '將中間按鈕燈顏色設為 %1', args0: [dd('C', COLOR_OPTS)] }, C.light),
+  // ---- 聲音 ----
+  stmt({ type: 'snd_beep', message0: '播放嗶聲 %1 持續 %2 秒', args0: [num('NOTE'), num('S')] }, C.sound),
+  stmt({ type: 'snd_stop', message0: '停止所有聲音' }, C.sound),
+  // ---- 事件 ----
+  hat({ type: 'evt_start', message0: '當程式啟動時' }, C.event),
+  hat({ type: 'evt_button', message0: '當 %1 按鈕被按下', args0: [dd('B', [['左', 'LEFT'], ['右', 'RIGHT']])] }, C.event),
+  hat({ type: 'evt_color', message0: '當 %1 顏色為 %2', args0: [dd('P', PORTS), dd('C', COLOR_OPTS)] }, C.event),
+  hat({ type: 'evt_distance', message0: '當 %1 距離小於 %2 公分', args0: [dd('P', PORTS), num('N')] }, C.event),
+  hat({ type: 'evt_force', message0: '當 %1 壓力感測器被按壓', args0: [dd('P', PORTS)] }, C.event),
+  // ---- 控制 ----
+  stmt({ type: 'ctl_wait', message0: '等待 %1 秒', args0: [num('S')] }, C.control),
+  { type: 'ctl_repeat', message0: '重複執行 %1 次 %2 %3', args0: [num('N'), { type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }], previousStatement: null, nextStatement: null, colour: C.control, inputsInline: true },
+  { type: 'ctl_forever', message0: '重複執行 %1 %2', args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }], previousStatement: null, colour: C.control },
+  { type: 'ctl_until', message0: '重複執行直到 %1 %2 %3', args0: [{ type: 'input_value', name: 'C', check: 'Boolean' }, { type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }], previousStatement: null, nextStatement: null, colour: C.control, inputsInline: true },
+  stmt({ type: 'ctl_wait_until', message0: '等待直到 %1', args0: [{ type: 'input_value', name: 'C', check: 'Boolean' }] }, C.control),
+  { type: 'ctl_if', message0: '如果 %1 那麼 %2 %3', args0: [{ type: 'input_value', name: 'C', check: 'Boolean' }, { type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }], previousStatement: null, nextStatement: null, colour: C.control, inputsInline: true },
+  { type: 'ctl_ifelse', message0: '如果 %1 那麼 %2 %3 否則 %4', args0: [{ type: 'input_value', name: 'C', check: 'Boolean' }, { type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }, { type: 'input_statement', name: 'ELSE' }], previousStatement: null, nextStatement: null, colour: C.control, inputsInline: true },
+  { type: 'txt', message0: '%1', args0: [{ type: 'field_input', name: 'TEXT', text: '' }], output: 'String', colour: '#59c059' },
+  { type: 'op_join', message0: '連接 %1 和 %2', args0: [any('A'), any('B')], output: 'String', colour: '#59c059', inputsInline: true },
+  { type: 'ctl_stop', message0: '停止程式', previousStatement: null, colour: C.control },
+  // ---- 感測器 ----
+  bool({ type: 'sen_color_is', message0: '%1 顏色是否為 %2 ？', args0: [dd('P', PORTS), dd('C', COLOR_OPTS)] }, C.sensor),
+  rep({ type: 'sen_reflect', message0: '%1 反射光（%%）', args0: [dd('P', PORTS)] }, C.sensor),
+  bool({ type: 'sen_force', message0: '%1 是否被按壓？', args0: [dd('P', PORTS)] }, C.sensor),
+  rep({ type: 'sen_distance', message0: '%1 距離（公分）', args0: [dd('P', PORTS)] }, C.sensor),
+  bool({ type: 'sen_button', message0: '%1 按鈕是否被按下？', args0: [dd('B', [['左', 'LEFT'], ['右', 'RIGHT']])] }, C.sensor),
+  rep({ type: 'sen_tilt', message0: '%1 角度', args0: [dd('A', [['俯仰', '1'], ['翻滾', '2'], ['偏航', '0']])] }, C.sensor),
+  stmt({ type: 'sen_reset_yaw', message0: '將偏航角設為 0' }, C.sensor),
+  rep({ type: 'sen_timer', message0: '計時器（秒）' }, C.sensor),
+  stmt({ type: 'sen_reset_timer', message0: '重設計時器' }, C.sensor),
+]);
+// AI 積木（選單跟著右邊的類別變）
+Blockly.Blocks['ai_when'] = {
+  init() {
+    this.appendDummyInput().appendField(new Blockly.FieldImage(ICON.ai(C.ai), 29, 28, '')).appendField('當 AI 辨識到').appendField(new Blockly.FieldDropdown(aiOptions), 'CLS');
+    this.setNextStatement(true); this.setColour(C.ai);
+    this.setTooltip('AI 認出這一類時，執行下面的積木（同一類只觸發一次，換成別類後才會再觸發）');
+  }
+};
+Blockly.Blocks['ai_is'] = {
+  init() {
+    this.appendDummyInput().appendField(new Blockly.FieldImage(ICON.ai(C.ai), 29, 28, '')).appendField('AI 辨識到').appendField(new Blockly.FieldDropdown(aiOptions), 'CLS').appendField('？');
+    this.setOutput(true, 'Boolean'); this.setColour(C.ai);
+    this.setTooltip('AI 目前辨識的結果是不是這一類');
+  }
+};
+
+// =====================================================================
+// 積木 → SPIKE 3 Python
+// =====================================================================
+const G = python.pythonGenerator, O = python.Order;
+G.INDENT = '    ';
+let need = new Set();      // 這次程式需要 import 的東西
+const V = (b, n, d = '0') => G.valueToCode(b, n, O.NONE) || d;
+const body = (b, n) => G.statementToCode(b, n) || G.INDENT + 'pass\n';
+const P = p => `port.${p}`;
+const DIR4 = { F: ['0', '1'], B: ['0', '-1'], L: ['-100', '1'], R: ['100', '1'] };   // [轉向, 正負]
+const F = G.forBlock;
+// 馬達
+F['mot_run_for'] = b => {
+  need.add('motor'); need.add('port');
+  const p = b.getFieldValue('P'), n = V(b, 'N', '1'), d = b.getFieldValue('DIR'), u = b.getFieldValue('U');
+  if (u === 'sec') return `await motor.run_for_time(${P(p)}, int((${n}) * 1000), _v('${p}', ${d}))\n`;
+  return `await motor.run_for_degrees(${P(p)}, int((${n}) * ${u === 'rot' ? 360 : 1}), _v('${p}', ${d}))\n`;
+};
+F['mot_goto'] = b => { need.add('motor'); need.add('port'); const p = b.getFieldValue('P'); return `await motor.run_to_absolute_position(${P(p)}, int(${V(b, 'N')}) % 360, _v('${p}', 1), direction=motor.${b.getFieldValue('DIR')})\n`; };
+F['mot_start'] = b => { need.add('motor'); need.add('port'); const p = b.getFieldValue('P'); return `motor.run(${P(p)}, _v('${p}', ${b.getFieldValue('DIR')}))\n`; };
+F['mot_stop'] = b => { need.add('motor'); need.add('port'); return `motor.stop(${P(b.getFieldValue('P'))})\n`; };
+F['mot_speed'] = b => `_spd['${b.getFieldValue('P')}'] = ${V(b, 'N', '75')}\n`;
+F['mot_pos'] = b => { need.add('motor'); need.add('port'); return [`motor.absolute_position(${P(b.getFieldValue('P'))})`, O.FUNCTION_CALL]; };
+// 移動
+F['mv_pair'] = b => { need.add('motor_pair'); need.add('port'); return `_pair(port.${b.getFieldValue('L')}, port.${b.getFieldValue('R')})\n`; };
+F['mv_for'] = b => {
+  need.add('motor_pair'); need.add('port'); need.add('mv');
+  const [st, sg] = DIR4[b.getFieldValue('DIR')], n = V(b, 'N', '1'), u = b.getFieldValue('U');
+  if (u === 'sec') return `await motor_pair.move_for_time(motor_pair.PAIR_1, int((${n}) * 1000), ${st}, velocity=_mv(${sg}))\n`;
+  return `await motor_pair.move_for_degrees(motor_pair.PAIR_1, int((${n}) * ${u === 'rot' ? 360 : 1}), ${st}, velocity=_mv(${sg}))\n`;
+};
+F['mv_start'] = b => { need.add('motor_pair'); need.add('port'); need.add('mv'); const [st, sg] = DIR4[b.getFieldValue('DIR')]; return `motor_pair.move(motor_pair.PAIR_1, ${st}, velocity=_mv(${sg}))\n`; };
+F['mv_stop'] = () => { need.add('motor_pair'); need.add('port'); need.add('mv'); return `motor_pair.stop(motor_pair.PAIR_1)\n`; };
+F['mv_speed'] = b => `_mvspd[0] = ${V(b, 'N', '50')}\n`;
+// 燈光
+F['lt_show_for'] = b => { need.add('light_matrix'); need.add('runloop'); return `light_matrix.show_image(light_matrix.${b.getFieldValue('IMG')})\nawait runloop.sleep_ms(int((${V(b, 'N', '2')}) * 1000))\nlight_matrix.clear()\n`; };
+F['lt_show'] = b => { need.add('light_matrix'); return `light_matrix.show_image(light_matrix.${b.getFieldValue('IMG')})\n`; };
+F['lt_write'] = b => { need.add('light_matrix'); return `await light_matrix.write(str(${V(b, 'T', "''")}))\n`; };
+F['lt_clear'] = () => { need.add('light_matrix'); return `light_matrix.clear()\n`; };
+F['lt_pixel'] = b => { need.add('light_matrix'); return `light_matrix.set_pixel(int(${V(b, 'X', '1')}) - 1, int(${V(b, 'Y', '1')}) - 1, int(${V(b, 'B', '100')}))\n`; };
+F['lt_center'] = b => { need.add('light'); need.add('color'); return `light.color(light.POWER, color.${b.getFieldValue('C')})\n`; };
+// 聲音
+F['snd_beep'] = b => { need.add('sound'); return `await sound.beep(int(440 * 2 ** ((${V(b, 'NOTE', '60')} - 69) / 12)), int((${V(b, 'S', '0.2')}) * 1000))\n`; };
+F['snd_stop'] = () => { need.add('sound'); return `sound.stop()\n`; };
+// 控制
+F['ctl_wait'] = b => { need.add('runloop'); return `await runloop.sleep_ms(int((${V(b, 'S', '1')}) * 1000))\n`; };
+F['ctl_repeat'] = b => { need.add('runloop'); return `for _i in range(int(${V(b, 'N', '10')})):\n${body(b, 'DO')}${G.INDENT}await runloop.sleep_ms(1)\n`; };
+F['ctl_forever'] = b => { need.add('runloop'); return `while True:\n${body(b, 'DO')}${G.INDENT}await runloop.sleep_ms(10)\n`; };
+F['ctl_until'] = b => { need.add('runloop'); return `while not (${V(b, 'C', 'False')}):\n${body(b, 'DO')}${G.INDENT}await runloop.sleep_ms(10)\n`; };
+F['ctl_if'] = b => `if ${V(b, 'C', 'False')}:\n${body(b, 'DO')}`;
+F['ctl_ifelse'] = b => `if ${V(b, 'C', 'False')}:\n${body(b, 'DO')}else:\n${body(b, 'ELSE')}`;
+F['txt'] = b => [G.quote_(b.getFieldValue('TEXT')), O.ATOMIC];
+F['op_join'] = b => [`(str(${V(b, 'A', "''")}) + str(${V(b, 'B', "''")}))`, O.ADDITIVE];
+F['ctl_wait_until'] = b => { need.add('runloop'); return `await runloop.until(lambda: ${V(b, 'C', 'False')})\n`; };
+F['ctl_stop'] = () => `raise SystemExit\n`;
+// 感測器
+F['sen_color_is'] = b => { need.add('color_sensor'); need.add('color'); need.add('port'); return [`(color_sensor.color(${P(b.getFieldValue('P'))}) == color.${b.getFieldValue('C')})`, O.RELATIONAL]; };
+F['sen_reflect'] = b => { need.add('color_sensor'); need.add('port'); return [`color_sensor.reflection(${P(b.getFieldValue('P'))})`, O.FUNCTION_CALL]; };
+F['sen_force'] = b => { need.add('force_sensor'); need.add('port'); return [`force_sensor.pressed(${P(b.getFieldValue('P'))})`, O.FUNCTION_CALL]; };
+F['sen_distance'] = b => { need.add('distance_sensor'); need.add('port'); return [`_cm(${P(b.getFieldValue('P'))})`, O.FUNCTION_CALL]; };
+F['sen_button'] = b => { need.add('button'); return [`(button.pressed(button.${b.getFieldValue('B')}) > 0)`, O.RELATIONAL]; };
+F['sen_tilt'] = b => { need.add('motion_sensor'); return [`(motion_sensor.tilt_angles()[${b.getFieldValue('A')}] / 10)`, O.MULTIPLICATIVE]; };
+F['sen_reset_yaw'] = () => { need.add('motion_sensor'); return `motion_sensor.reset_yaw(0)\n`; };
+F['sen_timer'] = () => [`(time.ticks_diff(time.ticks_ms(), _t0[0]) / 1000)`, O.MULTIPLICATIVE];
+F['sen_reset_timer'] = () => `_t0[0] = time.ticks_ms()\n`;
+// AI
+F['ai_is'] = b => [`(_ai == "${b.getFieldValue('CLS')}")`, O.RELATIONAL];
+
+function generatePython(ws) {
+  need = new Set(['runloop']);
+  G.init(ws);
+  const vars = Blockly.Variables.allUsedVarModels(ws).map(v => G.getVariableName(v.getId()));
+  const glob = vars.length ? G.INDENT + 'global ' + vars.join(', ') + '\n' : '';
+  const tasks = [];
+  let fn = '';
+  ws.getTopBlocks(true).forEach(h => {
+    if (!HATS.includes(h.type) || h.isEnabled && !h.isEnabled()) return;
+    const n = tasks.length + 1;
+    const next = h.getNextBlock();
+    const inner = next ? G.prefixLines(G.blockToCode(next), G.INDENT) : '';
+    const bodyCode = glob + (inner || G.INDENT + 'pass\n');
+    const name = `_task${n}`;
+    tasks.push(name);
+    const ind2 = s => G.prefixLines(s, G.INDENT);
+    let cond = null;
+    switch (h.type) {
+      case 'evt_start': fn += `async def ${name}():\n${bodyCode}\n`; return;
+      case 'evt_button': need.add('button'); cond = `button.pressed(button.${h.getFieldValue('B')}) > 0`; break;
+      case 'evt_color': need.add('color_sensor'); need.add('color'); need.add('port'); cond = `color_sensor.color(port.${h.getFieldValue('P')}) == color.${h.getFieldValue('C')}`; break;
+      case 'evt_distance': need.add('distance_sensor'); need.add('port'); cond = `_cm(port.${h.getFieldValue('P')}) < (${V(h, 'N', '10')})`; break;
+      case 'evt_force': need.add('force_sensor'); need.add('port'); cond = `force_sensor.pressed(port.${h.getFieldValue('P')})`; break;
+      case 'ai_when': cond = `_ai == "${h.getFieldValue('CLS')}"`; break;
+    }
+    // 條件成立時執行一次，等條件消失後才能再觸發
+    fn += `async def ${name}():\n${glob}${G.INDENT}while True:\n${G.INDENT}${G.INDENT}await runloop.until(lambda: ${cond})\n${ind2(inner || G.INDENT + 'pass\n')}${G.INDENT}${G.INDENT}await runloop.until(lambda: not (${cond}))\n\n`;
+  });
+  let user = G.finish(fn);
+  // ---- 檔頭 ----
+  const hubMods = ['light_matrix', 'light', 'sound', 'button', 'port', 'motion_sensor'].filter(m => need.has(m));
+  const mods = ['motor', 'motor_pair', 'color', 'color_sensor', 'distance_sensor', 'force_sensor'].filter(m => need.has(m));
+  let head = '# 由 SPIKE AI 積木編輯器產生\nimport hub, runloop, time\n';
+  if (hubMods.length) head += `from hub import ${hubMods.join(', ')}\n`;
+  if (mods.length) head += `import ${mods.join(', ')}\n`;
+  head += `\n# AI 辨識結果（網頁用 tunnel 傳進來）\n_ai = ""\ndef _on_ai(d):\n    global _ai\n    try:\n        _ai = bytes(d).decode()\n    except Exception:\n        pass\nhub.config["module_tunnel"].callback(_on_ai)\n`;
+  head += `\n_t0 = [time.ticks_ms()]\n_spd = {}\n_mvspd = [50]\ndef _v(p, sign):\n    return int(_spd.get(p, 75) * 10 * sign)\ndef _mv(sign):\n    return int(_mvspd[0] * 10 * sign)\n`;
+  if (need.has('distance_sensor')) head += `def _cm(p):\n    d = distance_sensor.distance(p)\n    return 999 if d < 0 else d / 10\n`;
+  if (need.has('motor_pair')) head += `def _pair(l, r):\n    try:\n        motor_pair.unpair(motor_pair.PAIR_1)\n    except Exception:\n        pass\n    motor_pair.pair(motor_pair.PAIR_1, l, r)\n_pair(port.A, port.B)\n`;
+  const tail = tasks.length ? `runloop.run(${tasks.map(t => t + '()').join(', ')})\n` : '# 沒有任何「當…」開頭的積木，程式不會做事\n';
+  return { code: head + '\n' + user + '\n' + tail, count: tasks.length };
+}
+
+// =====================================================================
+// 工具箱與工作區
+// =====================================================================
+const S = (t, inputs, extra) => Object.assign({ kind: 'block', type: t }, inputs ? { inputs } : {}, extra || {});
+const n = v => ({ shadow: { type: 'math_number', fields: { NUM: v } } });
+const txt = v => ({ shadow: { type: 'txt', fields: { TEXT: v } } });
+// 分類欄：彩色圓點在上、名稱在下（SPIKE App 的樣子）
+class RailCategory extends Blockly.ToolboxCategory {
+  createIconDom_() { const el = document.createElement('span'); el.className = 'rail-dot'; el.style.background = this.colour_; return el; }
+  addColourBorder_() {}
+  createDom_() { const d = super.createDom_(); this.rowDiv_.classList.add('rail'); return d; }
+  setSelected(on) { this.rowDiv_.classList.toggle('sel', on); }
+}
+Blockly.registry.register(Blockly.registry.Type.TOOLBOX_ITEM, Blockly.ToolboxCategory.registrationName, RailCategory, true);
+const L = t => ({ kind: 'label', text: t });
+const toolbox = {
+  kind: 'categoryToolbox',
+  contents: [
+    { kind: 'category', name: 'AI', colour: C.ai, contents: [L('AI'), S('ai_when'), S('ai_is')] },
+    { kind: 'category', name: '馬達', colour: C.motor, contents: [L('馬達'), S('mot_run_for', { N: n(1) }), S('mot_goto', { N: n(0) }), S('mot_start'), S('mot_stop'), S('mot_speed', { N: n(75) }), S('mot_pos')] },
+    { kind: 'category', name: '移動', colour: C.move, contents: [L('移動'), S('mv_for', { N: n(10) }), S('mv_start'), S('mv_stop'), S('mv_speed', { N: n(50) }), S('mv_pair')] },
+    { kind: 'category', name: '燈光', colour: C.light, contents: [L('燈光'), S('lt_show_for', { N: n(2) }), S('lt_show'), S('lt_write', { T: txt('Hello') }), S('lt_clear'), S('lt_pixel', { X: n(1), Y: n(1), B: n(100) }), S('lt_center')] },
+    { kind: 'category', name: '聲音', colour: C.sound, contents: [L('聲音'), S('snd_beep', { NOTE: n(60), S: n(0.2) }), S('snd_stop')] },
+    { kind: 'category', name: '事件', colour: C.event, contents: [L('事件'), S('evt_start'), S('evt_button'), S('evt_color'), S('evt_distance', { N: n(10) }), S('evt_force')] },
+    { kind: 'category', name: '控制', colour: C.control, contents: [L('控制'), S('ctl_wait', { S: n(1) }), S('ctl_repeat', { N: n(10) }), S('ctl_forever'), S('ctl_if'), S('ctl_ifelse'), S('ctl_wait_until'), S('ctl_until'), S('ctl_stop')] },
+    { kind: 'category', name: '感測器', colour: C.sensor, contents: [L('感測器'), S('sen_color_is'), S('sen_reflect'), S('sen_force'), S('sen_distance'), S('sen_button'), S('sen_tilt'), S('sen_reset_yaw'), S('sen_timer'), S('sen_reset_timer')] },
+    { kind: 'category', name: '運算', colour: '#59c059', contents: [L('運算'), 
+      S('math_number'), S('math_arithmetic', { A: n(1), B: n(1) }), S('math_random_int', { FROM: n(1), TO: n(10) }),
+      S('logic_compare', { A: n(0), B: n(100) }), S('logic_operation'), S('logic_negate'),
+      S('math_modulo', { DIVIDEND: n(10), DIVISOR: n(3) }), S('math_round', { NUM: n(3.5) }), S('op_join', { A: txt('蘋果'), B: txt('香蕉') })] },
+    { kind: 'category', name: '變數', colour: '#ff8c1a', custom: 'VARIABLE' },
+  ]
+};
+class SpikeConstants extends Blockly.zelos.ConstantProvider {
+  constructor() { super(); this.FIELD_BORDER_RECT_RADIUS = 20; this.FIELD_DROPDOWN_BORDER_RECT_HEIGHT = 32; this.FIELD_BORDER_RECT_X_PADDING = 10; }
+}
+class SpikeRenderer extends Blockly.zelos.Renderer { makeConstants_() { return new SpikeConstants(); } }
+Blockly.blockRendering.register('spike', SpikeRenderer);
+const THEME = Blockly.Theme.defineTheme('spikeAi', {
+  base: Blockly.Themes.Classic,
+  startHats: true,
+  blockStyles: {
+    logic_blocks: { colourPrimary: '#59c059', colourSecondary: '#46b946', colourTertiary: '#389438' },
+    math_blocks: { colourPrimary: '#59c059', colourSecondary: '#46b946', colourTertiary: '#389438' },
+    text_blocks: { colourPrimary: '#59c059', colourSecondary: '#46b946', colourTertiary: '#389438' },
+    loop_blocks: { colourPrimary: '#ffab19', colourSecondary: '#ec9c13', colourTertiary: '#cf8b17' },
+    variable_blocks: { colourPrimary: '#ff8c1a', colourSecondary: '#ff8000', colourTertiary: '#db6e00' },
+    procedure_blocks: { colourPrimary: '#ff6680', colourSecondary: '#ff4d6a', colourTertiary: '#ff3355' },
+  },
+  categoryStyles: {},
+  fontStyle: { family: '"Noto Sans TC", "Microsoft JhengHei", sans-serif', weight: '500', size: 13 },
+  componentStyles: {
+    workspaceBackgroundColour: '#f5f6f8', toolboxBackgroundColour: '#ffffff', toolboxForegroundColour: '#5b6170',
+    flyoutBackgroundColour: '#ffffff', flyoutForegroundColour: '#23262f', flyoutOpacity: 0.98,
+    scrollbarColour: '#cfd3da', scrollbarOpacity: 0.8, insertionMarkerColour: '#23262f', insertionMarkerOpacity: 0.25,
+  },
+});
+const ws = Blockly.inject('blocklyDiv', {
+  toolbox, theme: THEME, renderer: 'spike', trashcan: false,
+  media: 'https://cdn.jsdelivr.net/npm/blockly@11/media/',
+  zoom: { controls: false, wheel: true, startScale: 1.0, minScale: 0.4, maxScale: 2 },
+  grid: { spacing: 24, length: 2, colour: '#d9dde4', snap: false },
+  move: { scrollbars: true, drag: true, wheel: false },
+});
+new ResizeObserver(() => Blockly.svgResize(ws)).observe($('blocklyDiv'));
+$('vIn').onclick = () => ws.zoomCenter(1);
+$('vOut').onclick = () => ws.zoomCenter(-1);
+$('vFit').onclick = () => { ws.setScale(1.0); ws.scrollCenter(); };
+$('vUndo').onclick = () => ws.undo(false);
+$('vRedo').onclick = () => ws.undo(true);
+// 拖曳積木時提示怎麼刪除（SPIKE 也是拖回左邊刪除，不另外放垃圾桶）
+ws.addChangeListener(e => {
+  if (e.type === Blockly.Events.BLOCK_DRAG) $('trashHint').hidden = !e.isStart;
+  $('vUndo').disabled = !ws.getUndoStack().length; $('vRedo').disabled = !ws.getRedoStack().length;
+});
+function refreshAiBlocks() {
+  ws.getAllBlocks(false).forEach(b => {
+    if (b.type === 'ai_when' || b.type === 'ai_is') {
+      try { const f = b.getField('CLS'); const v = f.getValue(); f.setValue(v); f.forceRerender(); } catch (e) {}
+    }
+  });
+}
+function updateCode() {
+  if ($('codeCard').hidden) return;
+  try { $('codeBox').textContent = generatePython(ws).code; } catch (e) { $('codeBox').textContent = '轉換錯誤：' + e.message; }
+}
+ws.addChangeListener(e => {
+  if (e.isUiEvent) return;
+  updateCode();
+  try { localStorage.setItem('spikeAiEditor', JSON.stringify({ ws: Blockly.serialization.workspaces.save(ws), classes: classes.map(c => ({ id: c.id, name: c.name })), nextId })); } catch (_) {}
+});
+$('btnCode').onclick = () => { $('codeCard').hidden = !$('codeCard').hidden; $('btnCode').classList.toggle('on', !$('codeCard').hidden); updateCode(); };
+$('btnDrawer').onclick = () => { const d = $('drawer'); d.hidden = !d.hidden; $('btnDrawer').classList.toggle('on', !d.hidden); setTimeout(() => Blockly.svgResize(ws), 0); };
+
+// ---------- 上傳並執行 ----------
+$('btnRun').onclick = () => runProgram(true);
+async function runProgram(andRun) {
+  const { code, count } = generatePython(ws);
+  if (!count) { log('⚠ 要有「當…」開頭的積木（例如「當程式啟動時」「當 AI 辨識到」），程式才知道什麼時候開始'); return; }
+  if (!connected) { openHub(); return; }
+  if (busy) return;
+  busy = true; $('btnRun').disabled = true; $('btnRun').classList.add('busy');
+  const slot = currentSlot;
+  try {
+    log(`存到格子 ${slot}…（${new TextEncoder().encode(code).length} bytes）`);
+    await uploadAndRun(slot, code, andRun);
+    log(andRun ? '✅ 已存到格子 ' + slot + '，開始執行' : '✅ 已存到格子 ' + slot + '（在主機上選這格、按中間鍵就會執行）');
+    // 程式剛啟動，把 AI 目前看到的結果補傳一次
+    setTimeout(() => { if (lastFired) sendTunnel(lastFired); }, 1200);
+  } catch (e) { log('⚠ 上傳失敗：' + e.message); }
+  busy = false; $('btnRun').disabled = false; $('btnRun').classList.remove('busy');
+}
+$('btnStop').onclick = async () => { try { await send([0x1E, 0x01, currentSlot]); } catch (e) { log('⚠ ' + e.message); } };
+$('btnDownload').onclick = () => { closeSlotCard(); runProgram(false); };
+
+// =====================================================================
+// AI：類別列表、鏡頭、框選、辨識
+// =====================================================================
+function addClass(name, id) {
+  const c = { id: id ?? nextId++, name, count: 0 };
+  if (id && id >= nextId) nextId = id + 1;
+  classes.push(c); renderClasses(); refreshAiBlocks();
+  return c;
+}
+function renderClasses() {
+  const box = $('classList'); box.innerHTML = '';
+  classes.forEach((c, idx) => {
+    const col = COLORS[idx % COLORS.length];
+    const d = document.createElement('div');
+    d.className = 'cls';
+    d.innerHTML = `<span class="sw" style="background:${col}"></span>
+      <input class="name" type="text" value="${c.name.replace(/"/g, '&quot;')}" aria-label="類別名稱">
+      <span class="menu"><button class="clr" title="清空這一類錄的照片">清空</button><button class="del" title="刪除這一類">刪除</button></span>
+      <div class="recrow"><button class="rec"${model ? '' : ' disabled'}>按住錄製</button>
+        <span class="count"><b>${c.count}</b> 張</span>
+        <span class="meter" title="辨識時的把握程度"><i data-id="${c.id}" style="background:${col}"></i></span></div>`;
+    d.querySelector('.name').oninput = e => { c.name = e.target.value || ('類別 ' + c.id); refreshAiBlocks(); };
+    d.querySelector('.del').onclick = () => {
+      if (!confirm(`刪除「${c.name}」？用到這一類的 AI 積木會失效。`)) return;
+      if (c.count) classifier.clearClass(String(c.id));
+      classes = classes.filter(x => x !== c); renderClasses(); refreshAiBlocks(); updateRecBtn();
+    };
+    d.querySelector('.clr').onclick = () => { if (c.count) classifier.clearClass(String(c.id)); c.count = 0; renderClasses(); updateRecBtn(); };
+    const rec = d.querySelector('.rec'); let timer = null;
+    const start = e => { e.preventDefault(); if (!model || timer) return; rec.classList.add('active'); rec.textContent = '錄製中…'; grab(c, d); timer = setInterval(() => grab(c, d), 120); };
+    const end = () => { if (timer) { clearInterval(timer); timer = null; rec.classList.remove('active'); rec.textContent = '按住錄製'; updateRecBtn(); } };
+    rec.addEventListener('pointerdown', start);
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => rec.addEventListener(ev, end));
+    rec.addEventListener('contextmenu', e => e.preventDefault());
+    box.appendChild(d);
+  });
+}
+$('btnAdd').onclick = () => { if (classes.length >= 8) return alert('最多 8 類'); addClass('類別 ' + nextId); };
+$('btnMirror').onclick = () => { const on = !video.classList.contains('mirror'); video.classList.toggle('mirror', on); $('btnMirror').classList.toggle('on', on); $('btnMirror').setAttribute('aria-pressed', String(on)); };
+
+const video = $('video');
+let stream = null;
+const videoReady = () => video.readyState >= 2 && video.videoWidth > 0;
+const VIRTUAL = /sharing|virtual|obs|device sync|snap|manycam|xsplit/i;
+async function openCamera(deviceId, autoAvoid = true) {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true, audio: false });
+    video.srcObject = stream; await video.play();
+    $('camMsg').style.display = 'none';
+    const track = stream.getVideoTracks()[0];
+    log('鏡頭：' + (track.label || '（沒有名稱）'));
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const cur = track.getSettings().deviceId;
+    $('camSelect').innerHTML = devs.map((d, i) => `<option value="${d.deviceId}"${d.deviceId === cur ? ' selected' : ''}>${d.label || (d.deviceId === cur && track.label) || '鏡頭 ' + (i + 1)}</option>`).join('');
+    if (autoAvoid && VIRTUAL.test(track.label)) {
+      const real = devs.find(d => d.label && !VIRTUAL.test(d.label));
+      if (real) { log('偵測到虛擬鏡頭，改用：' + real.label); return openCamera(real.deviceId, false); }
+    }
+  } catch (e) {
+    $('camMsg').style.display = 'flex';
+    const denied = /dismiss|denied|NotAllowed/i.test(e.name + e.message);
+    $('camMsg').innerHTML = (denied ? '瀏覽器沒有拿到相機權限。按下面的按鈕，跳出詢問時選「允許」。' : '開不了鏡頭：' + e.message + '<br>先關掉其他正在用相機的程式。') + '<button id="camRetry">開啟相機</button>';
+    $('camRetry').onclick = startAi;
+    log('⚠ 鏡頭開啟失敗：' + e.message);
+  }
+}
+$('camSelect').onchange = e => openCamera(e.target.value, false);
+$('btnReCam').onclick = startAi;
+$('mirror').onchange = e => video.classList.toggle('mirror', e.target.checked);
+
+// ---------- 框選範圍 ----------
+let roi = null, drawMode = false, dragStart = null, dragNow = null;
+const cropCanvas = document.createElement('canvas'); cropCanvas.width = 224; cropCanvas.height = 224;
+const cropCtx = cropCanvas.getContext('2d');
+function getInput() {
+  if (!roi) return video;
+  const vw = video.videoWidth, vh = video.videoHeight;
+  cropCtx.drawImage(video, roi.x * vw, roi.y * vh, roi.w * vw, roi.h * vh, 0, 0, 224, 224);
+  return cropCanvas;
+}
+const roiCanvas = $('roiCanvas');
+function layout() {
+  const W = roiCanvas.clientWidth, H = roiCanvas.clientHeight;
+  const vw = video.videoWidth || 4, vh = video.videoHeight || 3, sc = Math.min(W / vw, H / vh);
+  const dw = vw * sc, dh = vh * sc;
+  return { dw, dh, ox: (W - dw) / 2, oy: (H - dh) / 2, mirror: video.classList.contains('mirror') };
+}
+function toVideo(px, py) {
+  const L = layout(); let u = (px - L.ox) / L.dw, v = (py - L.oy) / L.dh;
+  if (L.mirror) u = 1 - u;
+  return { u: Math.min(1, Math.max(0, u)), v: Math.min(1, Math.max(0, v)) };
+}
+function rectToScreen(r) { const L = layout(); const x = L.mirror ? 1 - r.x - r.w : r.x; return { x: L.ox + x * L.dw, y: L.oy + r.y * L.dh, w: r.w * L.dw, h: r.h * L.dh }; }
+const pointsToRect = (a, b) => ({ x: Math.min(a.u, b.u), y: Math.min(a.v, b.v), w: Math.abs(a.u - b.u), h: Math.abs(a.v - b.v) });
+function drawOverlay() {
+  const ctx = roiCanvas.getContext('2d');
+  if (roiCanvas.width !== roiCanvas.clientWidth || roiCanvas.height !== roiCanvas.clientHeight) { roiCanvas.width = roiCanvas.clientWidth; roiCanvas.height = roiCanvas.clientHeight; }
+  ctx.clearRect(0, 0, roiCanvas.width, roiCanvas.height);
+  const r = (dragStart && dragNow) ? pointsToRect(dragStart, dragNow) : roi;
+  if (r && r.w > 0 && r.h > 0) {
+    const s = rectToScreen(r);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, roiCanvas.width, roiCanvas.height);
+    ctx.clearRect(s.x, s.y, s.w, s.h);
+    ctx.strokeStyle = '#ffd500'; ctx.lineWidth = 3; ctx.strokeRect(s.x, s.y, s.w, s.h);
+    ctx.fillStyle = '#ffd500'; ctx.font = 'bold 13px sans-serif'; ctx.fillText('AI 只看這裡', s.x + 5, s.y + 16);
+  } else if (drawMode) { ctx.fillStyle = '#ffd500'; ctx.font = 'bold 15px sans-serif'; ctx.fillText('拖曳框出要偵測的範圍', 10, 24); }
+  requestAnimationFrame(drawOverlay);
+}
+requestAnimationFrame(drawOverlay);
+function setRoiUI() {
+  $('btnRoiClear').hidden = !roi;
+  $('btnRoi').textContent = drawMode ? '取消框選' : (roi ? '重新框選' : '框選範圍');
+  $('btnRoi').classList.toggle('on', drawMode);
+  roiCanvas.classList.toggle('drawing', drawMode);
+}
+function roiChanged() {
+  if (classes.some(c => c.count > 0) && confirm('偵測範圍改了，之前錄的例子建議清空重錄。要清空嗎？')) {
+    classifier.clearAllClasses(); classes.forEach(c => c.count = 0); renderClasses(); updateRecBtn(); log('已清空全部例子');
+  }
+}
+$('btnRoi').onclick = () => { drawMode = !drawMode; dragStart = dragNow = null; setRoiUI(); };
+$('btnRoiClear').onclick = () => { roi = null; drawMode = false; setRoiUI(); roiChanged(); };
+roiCanvas.addEventListener('pointerdown', e => { if (!drawMode) return; roiCanvas.setPointerCapture(e.pointerId); const b = roiCanvas.getBoundingClientRect(); dragStart = dragNow = toVideo(e.clientX - b.left, e.clientY - b.top); });
+roiCanvas.addEventListener('pointermove', e => { if (!dragStart) return; const b = roiCanvas.getBoundingClientRect(); dragNow = toVideo(e.clientX - b.left, e.clientY - b.top); });
+roiCanvas.addEventListener('pointerup', () => {
+  if (!dragStart) return;
+  const r = pointsToRect(dragStart, dragNow); dragStart = dragNow = null;
+  if (r.w < 0.05 || r.h < 0.05) { log('框太小了，請拖曳大一點'); return; }
+  roi = r; drawMode = false; setRoiUI(); log('已設定偵測範圍'); roiChanged();
+});
+
+// ---------- 模型與辨識 ----------
+let model = null;
+const classifier = window.knnClassifier ? knnClassifier.create() : null;
+function grab(c, el) {
+  if (!videoReady()) return;
+  const emb = tf.tidy(() => model.infer(getInput(), true));
+  classifier.addExample(emb, String(c.id)); emb.dispose();
+  c.count++; el.querySelector('.count b').textContent = c.count;
+}
+async function loadModel() {
+  if (!window.tf || !window.mobilenet || !classifier) { $('camMsg').textContent = 'AI 程式下載不了。確認這台電腦有連上網路，再重新整理網頁。'; return; }
+  try {
+    log('載入 AI 模型中…');
+    model = await mobilenet.load({ version: 2, alpha: 1.0 });
+    log('✅ AI 模型載入完成');
+    $('camMsg').textContent = '開啟相機中…';
+    await openCamera();
+    renderClasses();
+  } catch (e) { $('camMsg').textContent = 'AI 模型載入失敗：' + e.message; log('⚠ AI 模型載入失敗：' + e.message); }
+}
+let running = false, candidate = null, streak = 0, lastFired = null;
+const STABLE = 4;
+const trained = () => classes.filter(c => c.count > 0);
+function updateRecBtn() { $('btnRec').disabled = !running && !(model && trained().length >= 2); }
+$('thr').oninput = e => $('thrVal').textContent = e.target.value + '%';
+$('btnRec').onclick = () => {
+  running = !running;
+  $('recLabel').textContent = running ? '辨識中，按一下停止' : '開始辨識';
+  $('btnRec').classList.toggle('live', running);
+  $('seen').hidden = !running;
+  candidate = null; streak = 0; lastFired = null;
+  if (running) loop(); else { renderBars(); updateRecBtn(); }
+};
+function renderBars(conf = {}) {
+  document.querySelectorAll('.meter > i').forEach(i => { i.style.width = Math.round((conf[i.dataset.id] || 0) * 100) + '%'; });
+}
+function showSeen(c, p) {
+  if (c) { $('bigResult').textContent = `${c.name}　${Math.round(p * 100)}%`; $('seenDot').style.background = COLORS[classes.indexOf(c) % COLORS.length]; }
+  else { $('bigResult').textContent = '還不確定'; $('seenDot').style.background = '#9aa0ad'; }
+}
+async function loop() {
+  if (!running) return;
+  try {
+    if (videoReady() && trained().length >= 2) {
+      const total = trained().reduce((s, c) => s + c.count, 0);
+      const emb = tf.tidy(() => model.infer(getInput(), true));
+      const res = await classifier.predictClass(emb, Math.min(10, total));
+      emb.dispose();
+      renderBars(res.confidences);
+      const top = res.label, p = res.confidences[top] || 0, c = classes.find(x => String(x.id) === top);
+      if (c && p >= parseInt($('thr').value, 10) / 100) {
+        showSeen(c, p);
+        if (top === candidate) streak++; else { candidate = top; streak = 1; }
+        if (streak >= STABLE && top !== lastFired) { lastFired = top; log(`AI 辨識到「${c.name}」`); await sendTunnel(top); }
+      } else { showSeen(null); candidate = null; streak = 0; }
+    }
+  } catch (e) { log('⚠ 辨識錯誤：' + e.message); }
+  setTimeout(loop, 100);
+}
+
+// =====================================================================
+// 儲存／開啟專案（積木＋類別＋訓練資料＋框選範圍）
+// =====================================================================
+$('btnSave').onclick = () => {
+  const ds = classifier ? classifier.getClassifierDataset() : {};
+  const data = { app: 'SPIKE AI 積木編輯器', version: 1, name: $('projName').value, ws: Blockly.serialization.workspaces.save(ws), classes: classes.map(c => ({ id: c.id, name: c.name })), nextId, roi, dataset: {} };
+  for (const k in ds) data.dataset[k] = { shape: ds[k].shape, values: Array.from(ds[k].dataSync()) };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  a.download = `${($('projName').value || '未命名作品').replace(/[^\p{L}\p{N} _-]/gu, '')}.json`; a.click();
+  log('已下載專案檔（積木＋AI 訓練資料）');
+};
+$('fileOpen').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d.app !== 'SPIKE AI 積木編輯器') throw new Error('不是這個編輯器的專案檔');
+    classifier.clearAllClasses();
+    const ds = {};
+    for (const k in d.dataset) ds[k] = tf.tensor2d(d.dataset[k].values, d.dataset[k].shape);
+    if (Object.keys(ds).length) classifier.setClassifierDataset(ds);
+    classes = d.classes.map(c => ({ ...c, count: d.dataset[String(c.id)]?.shape[0] || 0 }));
+    nextId = d.nextId || (Math.max(0, ...classes.map(c => c.id)) + 1);
+    roi = d.roi || null; drawMode = false; setRoiUI();
+    if (d.name) $('projName').value = d.name;
+    renderClasses(); updateRecBtn();
+    Blockly.serialization.workspaces.load(migrate(d.ws), ws);
+    log(`已開啟專案（${classes.length} 類）`);
+  } catch (err) { log('⚠ 開啟失敗：' + err.message); }
+  e.target.value = '';
+};
+
+// =====================================================================
+// 啟動
+// =====================================================================
+const STARTER = {
+  blocks: { languageVersion: 0, blocks: [
+    { type: 'evt_start', x: 30, y: 30, next: { block: { type: 'lt_write', inputs: { T: { shadow: { type: 'txt', fields: { TEXT: 'Hi' } } } } } } },
+    { type: 'ai_when', x: 30, y: 140, fields: { CLS: '1' }, next: { block: { type: 'lt_show', fields: { IMG: 'IMAGE_HAPPY' }, next: { block: { type: 'snd_beep', inputs: { NOTE: { shadow: { type: 'math_number', fields: { NUM: 72 } } }, S: { shadow: { type: 'math_number', fields: { NUM: 0.2 } } } } } } } } },
+    { type: 'ai_when', x: 30, y: 280, fields: { CLS: '2' }, next: { block: { type: 'lt_show', fields: { IMG: 'IMAGE_SAD' } } } },
+    { type: 'ai_when', x: 30, y: 380, fields: { CLS: '3' }, next: { block: { type: 'lt_clear' } } },
+  ] }
+};
+// 舊版存下來的積木換成新版的樣子（文字格、距離事件的數字格）
+function migrate(json) {
+  const walk = o => {
+    if (Array.isArray(o)) { o.forEach(walk); return; }
+    if (!o || typeof o !== 'object') return;
+    if (o.type === 'text' && o.fields && 'TEXT' in o.fields) o.type = 'txt';
+    if (o.type === 'evt_distance' && o.fields && 'N' in o.fields) {
+      const v = o.fields.N; delete o.fields.N;
+      o.inputs = Object.assign({}, o.inputs, { N: { shadow: { type: 'math_number', fields: { NUM: v } } } });
+    }
+    Object.values(o).forEach(walk);
+  };
+  const copy = JSON.parse(JSON.stringify(json)); walk(copy); return copy;
+}
+(function start() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('spikeAiEditor') || 'null'); } catch (_) {}
+  if (saved && saved.classes && saved.classes.length) {
+    saved.classes.forEach(c => addClass(c.name, c.id));
+    nextId = saved.nextId || nextId;
+  } else { addClass('類別 1'); addClass('類別 2'); addClass('沒有東西'); }
+  try { Blockly.serialization.workspaces.load(saved && saved.ws ? migrate(saved.ws) : STARTER, ws); }
+  catch (e) { log('⚠ 載入上次的積木失敗，改用範例'); Blockly.serialization.workspaces.load(STARTER, ws); }
+  setConn(false);
+  if (!navigator.bluetooth) log('⚠ 這個瀏覽器不能用藍牙，請用電腦版 Chrome 或 Edge');
+  // 不自動開相機：需要 AI 時才按「開啟相機」，避免每次打開都跳出權限詢問
+  $('camStart').onclick = startAi;
+})();
+async function startAi() {
+  if (model) return openCamera(null, true);
+  $('camMsg').textContent = 'AI 模型下載中，第一次大約要 10 秒…';
+  await loadModel();
+}
+</script>
+</body>
+</html>
