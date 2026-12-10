@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.49">
+<meta name="app-version" content="2026.12.10.50">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -334,7 +334,8 @@
   .blocklyFlyoutLabelText { font-family: var(--font) !important; font-size: 20px !important; font-weight: 900 !important; fill: var(--ink) !important; }
   .blocklyText, .blocklyFlyoutLabelText, .blocklyHtmlInput { font-family: var(--font) !important; }
   /* 點開數字／文字輸入格時也維持圓角（跟積木上的白色橢圓一樣），不要 Chrome 的藍色方框 */
-  .blocklyWidgetDiv, .blocklyWidgetDiv .blocklyHtmlInput { border-radius: 999px !important; }
+  .blocklyWidgetDiv:has(.blocklyHtmlInput), .blocklyWidgetDiv .blocklyHtmlInput { border-radius: 999px !important; }
+  .blocklyWidgetDiv .blocklyContextMenu { max-height: none !important; overflow: visible !important; }
   .blocklyWidgetDiv .blocklyHtmlInput { outline: none !important; text-align: center; }
   .blocklyWidgetDiv .blocklyHtmlInput:focus { box-shadow: 0 0 0 2px rgba(0,0,0,.28) !important; }
   /* 積木上的白字加一圈深色描邊，淺色積木（黃色事件）上比較清楚（SPIKE 也是這樣） */
@@ -796,6 +797,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.50', '右鍵選單用語改成台灣說法（複製、加上註解、收合積木…），選單不再出現捲動軸'],
   ['2026.12.10.49', '設單點亮度的積木多一個小點陣圖示，點開直接點要亮哪一格'],
   ['2026.12.10.48', '轉向示意圖：急彎和原地轉的動畫轉一整圈'],
   ['2026.12.10.47', '轉向示意圖：說明改成一句大字（往右轉大彎、原地往右轉…）；✕ 不會跑出框外；原地轉時車子不放那麼大'],
@@ -1881,6 +1883,17 @@ const THEME = Blockly.Theme.defineTheme('spikeAi', {
 // 左邊拉出來的積木抽屜固定大小，不跟著積木區縮放
 const FLYOUT_SCALE = 0.9;
 Blockly.VerticalFlyout.prototype.getFlyoutScale = function () { return FLYOUT_SCALE; };
+// 右鍵選單等文字改成台灣國小／幼教現場習慣的說法（Blockly 內建的繁中翻譯有些很怪，例如「再製」）
+Object.assign(Blockly.Msg, {
+  DUPLICATE_BLOCK: '複製', ADD_COMMENT: '加上註解', REMOVE_COMMENT: '移除註解', DUPLICATE_COMMENT: '複製註解',
+  COLLAPSE_BLOCK: '收合積木', EXPAND_BLOCK: '展開積木', COLLAPSE_ALL: '收合全部積木', EXPAND_ALL: '展開全部積木',
+  DISABLE_BLOCK: '停用積木', ENABLE_BLOCK: '啟用積木', DELETE_BLOCK: '刪除積木', DELETE_X_BLOCKS: '刪除 %1 個積木',
+  DELETE_ALL_BLOCKS: '要刪除全部 %1 個積木嗎？', CLEAN_UP: '整理積木', UNDO: '復原', REDO: '重做', HELP: '說明',
+  INLINE_INPUTS: '排成一行', EXTERNAL_INPUTS: '分行排列',
+  NEW_VARIABLE: '建立變數', NEW_VARIABLE_TITLE: '新變數的名稱：', RENAME_VARIABLE: '重新命名變數', RENAME_VARIABLE_TITLE: '把「%1」改名為：',
+  DELETE_VARIABLE: '刪除「%1」變數', DELETE_VARIABLE_CONFIRMATION: '要刪除「%2」變數嗎？有 %1 個地方用到它。',
+  VARIABLE_ALREADY_EXISTS: '已經有叫「%1」的變數了。',
+});
 const ws = Blockly.inject('blocklyDiv', {
   toolbox, theme: THEME, renderer: 'spike', trashcan: false,
   media: 'https://cdn.jsdelivr.net/npm/blockly@11/media/',
