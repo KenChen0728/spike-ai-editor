@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.74">
+<meta name="app-version" content="2026.12.10.75">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -332,6 +332,7 @@
   .blocklyTreeRow.rail .blocklyTreeLabel { font-family: var(--font) !important; font-size: 15px !important; font-weight: 500; color: var(--ink-2) !important; }
   .blocklyTreeRow.rail.sel .blocklyTreeLabel { color: var(--ink) !important; font-weight: 700; }
   .blocklyFlyoutLabelText { font-family: var(--font) !important; font-size: 20px !important; font-weight: 900 !important; fill: var(--ink) !important; }
+  .subLabel .blocklyFlyoutLabelText, .blocklyFlyoutLabel.subLabel .blocklyFlyoutLabelText { font-size: 14px !important; font-weight: 700 !important; fill: #8a8f99 !important; }
   .blocklyText, .blocklyFlyoutLabelText, .blocklyHtmlInput { font-family: var(--font) !important; }
   /* 點開數字／文字輸入格時也維持圓角（跟積木上的白色橢圓一樣），不要 Chrome 的藍色方框 */
   .blocklyWidgetDiv:has(.blocklyHtmlInput), .blocklyWidgetDiv .blocklyHtmlInput { border-radius: 999px !important; }
@@ -854,6 +855,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.75', '聲音分類加小標題：主機發出聲音、電腦發出聲音'],
   ['2026.12.10.74', '電腦說話可以選女生、男生、小朋友、機器人、慢慢說；優先用比較自然的台灣中文語音；換聲音會先試聽'],
   ['2026.12.10.73', '旋律：可以從我的旋律刪掉；複製分享碼、匯入分享碼；按鈕文字不再擠到下一行'],
   ['2026.12.10.72', '旋律：「★ 存起來」存進我的旋律（跟著作品檔一起存），其他積木也能選；文字放大'],
@@ -2197,13 +2199,15 @@ class RailCategory extends Blockly.ToolboxCategory {
 }
 Blockly.registry.register(Blockly.registry.Type.TOOLBOX_ITEM, Blockly.ToolboxCategory.registrationName, RailCategory, true);
 const L = t => ({ kind: 'label', text: t });
+// 分類裡的小標題（像 MakeCode 的分隔），例如聲音分成「主機發出」和「電腦發出」
+const SUB = t => [{ kind: 'sep', gap: 14 }, { kind: 'label', text: t, 'web-class': 'subLabel' }];
 const toolbox = {
   kind: 'categoryToolbox',
   contents: [
     { kind: 'category', name: '馬達', colour: C.motor, contents: [L('馬達'), S('mot_run_for', { N: n(1) }), S('mot_goto', { N: n(0) }), S('mot_start'), S('mot_stop'), S('mot_speed', { N: n(75) }), S('mot_pos')] },
     { kind: 'category', name: '移動', colour: C.move, contents: [L('移動'), S('mv_for', { N: n(10) }), S('mv_start'), S('mv_steer_for', { N: n(10) }), S('mv_steer_start'), S('mv_stop'), S('mv_speed', { N: n(50) }), S('mv_pair')] },
     { kind: 'category', name: '燈光', colour: C.light, contents: [L('燈光'), S('lt_show_for', { N: n(2) }), S('lt_show'), S('lt_write', { T: txt('Hello') }), S('lt_clear'), S('lt_pixel', { X: n(1), Y: n(1), B: n(100) }), S('lt_center')] },
-    { kind: 'category', name: '聲音', colour: C.sound, contents: [L('聲音'), S('snd_beep', { NOTE: note(60), S: n(0.2) }), S('snd_beep_start', { NOTE: note(60) }), S('snd_stop'), S('snd_melody'), S('snd_say', { T: txt('你好') }), S('snd_say_wait', { T: txt('你好') })] },
+    { kind: 'category', name: '聲音', colour: C.sound, contents: [L('聲音'), ...SUB('🔈 主機發出聲音'), S('snd_beep', { NOTE: note(60), S: n(0.2) }), S('snd_beep_start', { NOTE: note(60) }), S('snd_stop'), S('snd_melody'), ...SUB('💻 電腦發出聲音（主機要連著網頁）'), S('snd_say', { T: txt('你好') }), S('snd_say_wait', { T: txt('你好') })] },
     { kind: 'category', name: '事件', colour: C.event, contents: [L('事件'), S('evt_start'), S('evt_button'), S('evt_color'), S('evt_distance', { N: n(10) }), S('evt_force')] },
     { kind: 'category', name: '控制', colour: C.control, contents: [L('控制'), S('ctl_wait', { S: n(1) }), S('ctl_repeat', { N: n(10) }), S('ctl_forever'), S('ctl_if'), S('ctl_ifelse'), S('ctl_wait_until'), S('ctl_until'), S('ctl_stop_others'), S('ctl_stop')] },
     { kind: 'category', name: '感測器', colour: C.sensor, contents: [L('感測器'), S('sen_color_is'), S('sen_reflect'), S('sen_force'), S('sen_distance'), S('sen_button'), S('sen_tilt'), S('sen_reset_yaw'), S('sen_timer'), S('sen_reset_timer')] },
