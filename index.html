@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.32">
+<meta name="app-version" content="2026.12.10.33">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -162,7 +162,6 @@
   .cfmbox p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
   .cfmbtns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
   .cfmbtns .solidbtn { background: var(--ink); color: #fff; border: none; border-radius: 999px; padding: 8px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
-  .testout { margin: 8px auto 0; max-width: 520px; background: #eef4fd; color: #1f4f8f; border-radius: 10px; padding: 8px 12px; font-size: 13.5px; font-weight: 600; text-align: center; }
   .slotask { text-align: center; padding: 4px 0 2px; }
   .ghostbtn { border: 1.5px solid #c7cbd3; background: #fff; color: var(--ink); border-radius: 999px; padding: 8px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
   .ghostbtn:hover:not(:disabled) { background: #f4f5f7; } .ghostbtn:disabled { color: var(--ink-3); cursor: default; }
@@ -450,8 +449,7 @@
             <div class="slotask" id="slotAsk"><button class="ghostbtn" id="btnScanFirst">查詢哪幾格有程式</button><div class="note">會借用第 19 格查詢，查完自動清空。</div></div>
             <div class="slotstrip wide" id="dashSlotStrip"></div>
             <div class="pickbar"><button class="danger" id="btnClearPicked" disabled>清空選取的格子</button></div>
-            <div class="note">第 19 格留給編輯器查詢用，查的時候會被覆蓋再清空。<button class="scanlink" id="btnRunTest">測試：空格會不會拒絕執行</button></div>
-            <div class="testout" id="testOut" hidden></div>
+            <div class="note">第 19 格留給編輯器查詢用，查的時候會被覆蓋再清空。</div>
           </div>
           <div class="donebtns"><button class="solid" id="hubOk">完成</button></div>
         </div>
@@ -643,7 +641,6 @@ function renderSlotInfo() {
   $('dashSlotStrip').innerHTML = Array.from({ length: SLOTS }, (_, k) =>
     `<button data-k="${k}" class="${slotFilled && slotFilled.has(k) ? 'full' : ''}${k === currentSlot ? ' cur' : ''}${clearMode && picked.has(k) ? ' pick' : ''}" aria-pressed="${clearMode ? picked.has(k) : false}" aria-label="格子 ${k}${slotFilled ? (slotFilled.has(k) ? '，有程式' : '，空的') : ''}">${k}</button>`).join('');
   $('dashSlotState').textContent = clearing || (scanning && slotFilled ? '正在查詢…' : clearMode ? '點格子選擇要清空的' : '');
-  $('testOut').textContent = testOut; $('testOut').hidden = !testOut;
   $('btnRescan').disabled = $('btnClearMode').disabled = scanning || !!clearing || !connected;
   document.querySelector('.slotsec').classList.toggle('picking', clearMode);
   document.querySelector('.slotsec').classList.toggle('unknown', !slotFilled);
@@ -657,7 +654,7 @@ function renderSlotInfo() {
   $('btnPickAll').textContent = filled.length && filled.every(k => picked.has(k)) ? '全部取消' : '全選有程式的';
   $('btnPickAll').disabled = !filled.length || !!clearing;
 }
-let clearMode = false, clearing = '', testOut = '';
+let clearMode = false, clearing = '';
 const picked = new Set();
 $('slotStrip').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = +b.dataset.k; const dir = k > currentSlot ? 1 : k < currentSlot ? -1 : 0; currentSlot = k; renderSlot(dir); };
 $('dashSlotStrip').onclick = e => {
@@ -689,25 +686,6 @@ $('btnClearPicked').onclick = async () => {
   clearing = ''; busy = false; clearMode = false; picked.clear(); renderSlotInfo();
 };
 $('btnRescan').onclick = $('btnScanFirst').onclick = () => scanSlots();
-// 實驗：對一個空格和一個有程式的格子各送「執行」，看主機回覆有沒有不同（有程式的那格會被執行一下，馬上停止）
-$('btnRunTest').onclick = async () => {
-  if (!connected || busy || !slotFilled) return;
-  const empty = [...Array(SLOTS).keys()].find(k => !slotFilled.has(k));
-  const full = [...slotFilled].sort((a, b) => a - b)[0];
-  if (empty === undefined || full === undefined) { toast('要有一格空的和一格有程式的才能測'); return; }
-  if (!await askConfirm({ title: '開始測試？', body: `會對第 ${empty} 格（空的）和第 ${full} 格（有程式）各送一次「執行」。第 ${full} 格的程式會跑一下下就停止，如果有馬達動作可能會動一下。`, ok: '開始測試', danger: false })) return;
-  busy = true; testOut = '測試中…'; renderSlotInfo();
-  const res = {};
-  for (const k of [empty, full]) {
-    try { await send([0x1E, 0x00, k]); const r = await waitFor(0x1F, 2000); res[k] = r[1]; } catch (e) { res[k] = '沒回應'; }
-    try { await send([0x1E, 0x01, k]); await waitFor(0x1F, 1500); } catch (_) {}
-    await new Promise(r => setTimeout(r, 600));
-  }
-  const word = v => v === 0 ? '接受' : v === 1 ? '拒絕' : v;
-  log(`執行測試：空的第 ${empty} 格 → ${word(res[empty])}；有程式的第 ${full} 格 → ${word(res[full])}`);
-  testOut = `測試結果：空的第 ${empty} 格 → ${word(res[empty])}；有程式的第 ${full} 格 → ${word(res[full])}`;
-  busy = false; renderSlotInfo();
-};
 async function scanSlots() {
   if (!connected || busy || scanning) return;
   scanning = true; busy = true; renderSlotInfo();
@@ -739,6 +717,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.33', '拿掉「空格會不會拒絕執行」測試（主機兩種都接受，方法不可行）'],
   ['2026.12.10.32', '測試結果直接顯示在主機資訊頁'],
   ['2026.12.10.31', '加測試按鈕：空格會不會拒絕執行'],
   ['2026.12.10.30', '確認視窗改成編輯器自己的樣式，不再用 Chrome 的提示框'],
