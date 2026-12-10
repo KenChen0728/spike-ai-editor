@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.24">
+<meta name="app-version" content="2026.12.10.25">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -178,7 +178,6 @@
   .runbar [data-tip]:hover::after { left: auto; right: 0; transform: none; }
   .viewbar svg { width: 24px; height: 24px; }
   .viewbar .sep { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
-  .watermark { position: absolute; left: 106px; top: 104px; z-index: 0; pointer-events: none; font-size: 72px; font-weight: 900; color: rgba(35,38,47,.07); white-space: nowrap; max-width: calc(100% - 140px); overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
   /* 拖曳積木時，左邊分類欄變成刪除區（MakeCode 的做法） */
   .deletezone { position: absolute; left: 0; top: 0; bottom: 0; z-index: 5; pointer-events: none; display: grid; place-items: center; background: rgba(255,255,255,.88); opacity: 0; transition: opacity .12s, background .12s; }
   .deletezone svg { width: 40px; height: 40px; color: #9aa0ad; transition: transform .12s, color .12s; }
@@ -344,7 +343,6 @@
 
 <div class="stage">
   <div class="canvaswrap">
-    <div class="watermark" id="watermark" aria-hidden="true">未命名作品</div>
     <div id="blocklyDiv"></div>
 
     <button class="hubbtn" id="hubBtn" aria-haspopup="dialog">
@@ -628,6 +626,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.25', '拿掉積木區背景的作品名稱浮水印'],
   ['2026.12.10.24', '版本號改成日期加當天第幾版'],
   ['2026.12.10-1940', '主機資訊頁加「主機裡的程式」和重新命名；畫布左上角顯示接了哪些裝置（可收起）'],
   ['2026.12.10-1935', '格子卡片顯示哪幾格有程式（借用第 19 格查詢，可選格子改成 0～18）'],
@@ -1312,9 +1311,6 @@ function setDeleteZone(on) {
     document.removeEventListener('pointermove', onDragMove, true);
   }
 }
-// 作品名稱淡淡地印在積木區左上（SPIKE App 的樣子）
-const syncName = () => { $('watermark').textContent = $('projName').value.trim() || '未命名作品'; };
-$('projName').addEventListener('input', syncName);
 document.querySelectorAll('.viewbar button').forEach(b => b.addEventListener('click', e => { if (e.detail) b.blur(); }));
 $('vIn').onclick = () => ws.zoomCenter(1);
 $('vOut').onclick = () => ws.zoomCenter(-1);
@@ -1601,7 +1597,7 @@ $('fileOpen').onchange = async e => {
     classes = d.classes.map(c => ({ ...c, count: d.dataset[String(c.id)]?.shape[0] || 0 }));
     nextId = d.nextId || (Math.max(0, ...classes.map(c => c.id)) + 1);
     roi = d.roi || null; drawMode = false; setRoiUI();
-    if (d.name) { $('projName').value = d.name; syncName(); }
+    if (d.name) $('projName').value = d.name;
     renderClasses(); updateRecBtn();
     Blockly.serialization.workspaces.load(migrate(d.ws), ws);
     requestAnimationFrame(placeBlocks);
@@ -1621,7 +1617,7 @@ const STARTER = {
     { type: 'ai_when', x: 30, y: 380, fields: { CLS: '3' }, next: { block: { type: 'lt_clear' } } },
   ] }
 };
-// 打開時把積木整體擺到作品名稱下方，不要被左上的「連線」和作品名稱蓋到
+// 打開時把積木整體擺到「連線」按鈕下方，不要被蓋到
 function placeBlocks() {
   const tops = ws.getTopBlocks(false); if (!tops.length) return;
   let minX = Infinity, minY = Infinity;
@@ -1629,7 +1625,7 @@ function placeBlocks() {
   const area = $('blocklyDiv').getBoundingClientRect();
   const tb = document.querySelector('.blocklyToolboxDiv');
   const left = area.left + (tb ? tb.getBoundingClientRect().width : 0) + 44;
-  const top = $('watermark').getBoundingClientRect().bottom + 28;
+  const top = $('hubBtn').getBoundingClientRect().bottom + 36;
   const dx = (left - minX) / ws.scale, dy = (top - minY) / ws.scale;
   if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
   Blockly.Events.disable();
