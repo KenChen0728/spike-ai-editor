@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.42">
+<meta name="app-version" content="2026.12.10.43">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -353,7 +353,7 @@
   .swatchcol .sw:first-child { border-radius: 6px 6px 0 0; } .swatchcol .sw:last-child { border-radius: 0 0 6px 6px; }
   .swatchcol .sw.on { border-radius: 8px; box-shadow: 0 0 0 3px #fff; position: relative; z-index: 1; transform: scaleX(1.12); }
   .swatchcol .sw:hover:not(.on) { filter: brightness(1.1); }
-  .pairpanel { padding: 12px 14px 8px; }
+  .pairpanel { padding: 10px 14px 6px; }
   .pairpanel svg { display: block; } .pairpanel .pp, .pairpanel .pm { cursor: pointer; }
   .pairtip { text-align: center; color: rgba(0,0,0,.55); font-size: 12.5px; margin-top: 4px; }
   .imgpanel { display: flex; gap: 14px; padding: 14px; }
@@ -787,6 +787,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.43', '選連接埠時，沒插馬達的埠變淡（連線時）'],
   ['2026.12.10.42', '轉向示意圖：加車頭三角形，轉完的位置改黃色虛線框；急彎時放大'],
   ['2026.12.10.41', '轉向示意圖：虛線畫出兩個輪子各自走的路，半透明是轉完的位置，黃色 ✕ 是繞著轉的中心'],
   ['2026.12.10.39', '轉向面板改成左右兩欄（轉盤在左、車子在右），不用上下捲動'],
@@ -1287,9 +1288,10 @@ class PairPickField extends PickField {
     const draw = () => {
       const [L, R] = this.getValue().split('+');
       const dk = darker(col, 0.7);
+      const mo = motorPorts();
       const port = (p, x, y) => {
         const on = p === L || p === R;
-        return `<g class="pp" data-p="${p}"><rect x="${x}" y="${y}" width="34" height="46" rx="5" fill="${on ? '#111' : 'none'}" stroke="${on ? '#111' : dk}" stroke-width="2"/>`
+        return `<g class="pp" data-p="${p}" opacity="${!mo.length || mo.includes(p) || on ? 1 : 0.3}"><rect x="${x}" y="${y}" width="34" height="46" rx="5" fill="${on ? '#111' : 'none'}" stroke="${on ? '#111' : dk}" stroke-width="2"/>`
           + `<text x="${x + 17}" y="${y + 29}" text-anchor="middle" font-size="17" font-weight="700" fill="${on ? col : dk}">${p}</text></g>`;
       };
       const motor = (side, x, tabX) => {
@@ -1302,9 +1304,8 @@ class PairPickField extends PickField {
         + motor('L', 50, 34) + motor('R', 356, 418)
         + `<rect x="160" y="8" width="150" height="234" rx="14" fill="none" stroke="#111" stroke-width="2.4"/>`
         + port('A', 160, 36) + port('C', 160, 92) + port('E', 160, 148) + port('B', 276, 36) + port('D', 276, 92) + port('F', 276, 148)
-        + motorPorts().map(p => { const i = 'ACEBDF'.indexOf(p); return motorMark(i < 3 ? 210 : 260, [59, 115, 171][i % 3], col); }).join('')
         + `<circle cx="235" cy="212" r="19" fill="none" stroke="#111" stroke-width="2.4"/><circle cx="235" cy="212" r="14" fill="none" stroke="${dk}" stroke-width="2"/></svg>`
-        + `<div class="pairtip">先點左邊或右邊的馬達，再點主機上的連接埠</div>` + motorTip();
+        + `<div class="pairtip">先點左邊或右邊的馬達，再點主機上的連接埠${motorPorts().length ? '。淡色的埠沒有插馬達' : ''}</div>`;
       panel.querySelectorAll('.pm').forEach(g => g.onclick = () => { this.active = g.dataset.m; draw(); });
       panel.querySelectorAll('.pp').forEach(g => g.onclick = () => {
         let [l, r] = this.getValue().split('+'); const p = g.dataset.p;
@@ -1491,14 +1492,12 @@ const steer = name => ({ type: 'field_steer', name, value: 30, min: -100, max: 1
 // ---- 馬達連接埠：主機圖點選；「多個」可以複選，「所有」一次選六個（照官方）----
 // 目前插著馬達的連接埠（連線時才知道），選擇器上會加一個小馬達圖示
 const motorPorts = () => (typeof connected !== 'undefined' && connected && typeof portSeen !== 'undefined') ? Object.keys(portSeen).filter(k => portSeen[k].d.icon === 'motor').map(k => 'ABCDEF'[k]) : [];
-const motorMark = (x, y, col) => `<g transform="translate(${x} ${y})" pointer-events="none"><circle r="9" fill="#fff" stroke="#111" stroke-width="1.5"/>${[[0, -4.2], [0, 4.2], [-4.2, 0], [4.2, 0]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="2" fill="${col}"/>`).join('')}</g>`;
-const motorTip = () => motorPorts().length ? `<div class="pairtip">有 <svg width="14" height="14" viewBox="-10 -10 20 20" style="vertical-align:-2px">${motorMark(0, 0, '#888').replace(/<g[^>]*>|<\/g>/g, '')}</svg> 的連接埠插著馬達</div>` : '';
 const hubSvg = (sel, col) => {
   const dk = darker(col, 0.7);
-  const port = (p, x, y) => { const on = sel.includes(p); return `<g class="pp" data-p="${p}"><rect x="${x}" y="${y}" width="34" height="46" rx="5" fill="${on ? '#111' : 'none'}" stroke="${on ? '#111' : dk}" stroke-width="2"/><text x="${x + 17}" y="${y + 29}" text-anchor="middle" font-size="17" font-weight="700" fill="${on ? col : dk}">${p}</text></g>`; };
+  const mo = motorPorts();
+  const port = (p, x, y) => { const on = sel.includes(p); return `<g class="pp" data-p="${p}" opacity="${!mo.length || mo.includes(p) || on ? 1 : 0.3}"><rect x="${x}" y="${y}" width="34" height="46" rx="5" fill="${on ? '#111' : 'none'}" stroke="${on ? '#111' : dk}" stroke-width="2"/><text x="${x + 17}" y="${y + 29}" text-anchor="middle" font-size="17" font-weight="700" fill="${on ? col : dk}">${p}</text></g>`; };
   return `<svg viewBox="0 0 160 238" width="160" height="238"><rect x="1.2" y="1.2" width="157.6" height="235.6" rx="14" fill="none" stroke="#111" stroke-width="2.4"/>`
     + port('A', 0, 28) + port('C', 0, 84) + port('E', 0, 140) + port('B', 126, 28) + port('D', 126, 84) + port('F', 126, 140)
-    + motorPorts().map(p => { const i = 'ACEBDF'.indexOf(p); return motorMark(i < 3 ? 50 : 110, [51, 107, 163][i % 3], col); }).join('')
     + `<circle cx="80" cy="200" r="19" fill="none" stroke="#111" stroke-width="2.4"/><circle cx="80" cy="200" r="14" fill="none" stroke="${dk}" stroke-width="2"/></svg>`;
 };
 class PortPickField extends PickField {
@@ -1516,7 +1515,7 @@ class PortPickField extends PickField {
     if (this.multi == null) this.multi = this.getValue().includes('+');
     const draw = () => {
       const sel = this.getValue().split('+'), all = sel.length === 6;
-      panel.innerHTML = hubSvg(sel, col) + motorTip() + (this.multiOk ? `<div class="portbtns"><button class="pb${this.multi && !all ? ' on' : ''}" data-b="multi">多個</button><button class="pb${all ? ' on' : ''}" data-b="all">所有</button></div>` : '');
+      panel.innerHTML = hubSvg(sel, col) + (this.multiOk ? `<div class="portbtns"><button class="pb${this.multi && !all ? ' on' : ''}" data-b="multi">多個</button><button class="pb${all ? ' on' : ''}" data-b="all">所有</button></div>` : '');
       panel.querySelectorAll('.pp').forEach(g => g.onclick = () => {
         const p = g.dataset.p;
         if (!this.multi) { this.choose(p); return; }
