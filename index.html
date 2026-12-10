@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.45">
+<meta name="app-version" content="2026.12.10.46">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -333,6 +333,10 @@
   .blocklyTreeRow.rail.sel .blocklyTreeLabel { color: var(--ink) !important; font-weight: 700; }
   .blocklyFlyoutLabelText { font-family: var(--font) !important; font-size: 20px !important; font-weight: 900 !important; fill: var(--ink) !important; }
   .blocklyText, .blocklyFlyoutLabelText, .blocklyHtmlInput { font-family: var(--font) !important; }
+  /* 點開數字／文字輸入格時也維持圓角（跟積木上的白色橢圓一樣），不要 Chrome 的藍色方框 */
+  .blocklyWidgetDiv, .blocklyWidgetDiv .blocklyHtmlInput { border-radius: 999px !important; }
+  .blocklyWidgetDiv .blocklyHtmlInput { outline: none !important; text-align: center; }
+  .blocklyWidgetDiv .blocklyHtmlInput:focus { box-shadow: 0 0 0 2px rgba(0,0,0,.28) !important; }
   /* 積木上的白字加一圈深色描邊，淺色積木（黃色事件）上比較清楚（SPIKE 也是這樣） */
   .blocklyText { paint-order: stroke fill; stroke: rgba(0,0,0,.38); stroke-width: 2px; stroke-linejoin: round; }
   .blocklyEditableText .blocklyText, .blocklyEditableField .blocklyText, .blocklyFlyoutLabelText, .blocklyHtmlInput { stroke: none !important; }
@@ -787,6 +791,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.46', '點開輸入格時維持圓角，不再出現藍色方框'],
   ['2026.12.10.45', '散在旁邊、沒接上的「將移動馬達設為」不算數'],
   ['2026.12.10.44', '轉向示意圖改成動畫：車子沿著路線走到轉完的位置，一直重播'],
   ['2026.12.10.43', '選連接埠時，沒插馬達的埠變淡（連線時）'],
