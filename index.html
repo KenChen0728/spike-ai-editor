@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
+<meta name="app-version" content="2026.12.10-1825">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -43,6 +44,18 @@
   .txtbtn { background: none; border: none; padding: 8px 12px; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
   .txtbtn:hover { background: var(--canvas); color: var(--ink); }
   .txtbtn.on { background: var(--ink); color: #fff; }
+
+  .verbtn { background: none; border: none; font-size: 12.5px; color: var(--ink-3); padding: 6px 8px; border-radius: 6px; }
+  .verbtn:hover { background: var(--canvas); color: var(--ink-2); }
+  .verbtn:focus:not(:focus-visible) { outline: none; }
+  .verpop { position: fixed; top: 60px; right: 16px; z-index: 90; width: 340px; max-height: 70vh; overflow-y: auto; background: #fff; border-radius: 14px; box-shadow: 0 12px 32px rgba(35,38,47,.18); padding: 16px 18px; }
+  .verpop h3 { margin: 0 0 4px; font-size: 16px; font-weight: 900; }
+  .verpop .now { font-size: 12.5px; color: var(--ink-3); margin-bottom: 12px; }
+  .verpop .item { padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.6; }
+  .verpop .item b { display: block; font-size: 12px; color: var(--ink-3); font-weight: 500; }
+  .updbar { background: #23262f; color: #fff; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 16px; font-size: 14px; flex-shrink: 0; }
+  .updbar button { background: var(--lego); color: var(--ink); border: none; border-radius: 999px; padding: 6px 16px; font-weight: 700; }
+  .updbar .later { background: none; color: #c9ccd2; font-weight: 500; padding: 6px 8px; }
 
   /* ---------- 主區 ---------- */
   .stage { flex: 1; display: flex; min-height: 0; }
@@ -248,6 +261,7 @@
 </style>
 </head>
 <body>
+<div class="updbar" id="updBar" hidden><span>編輯器有新版本了。</span><button id="updNow">重新整理</button><button class="later" id="updLater">稍後</button></div>
 <div class="top">
   <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12c3-5 7-7.5 10-7.5S19 7 22 12c-3 5-7 7.5-10 7.5S5 17 2 12z" fill="#23262f"/><circle cx="12" cy="12" r="4" fill="#ffcf00"/><circle cx="12" cy="12" r="1.8" fill="#23262f"/></svg></div>
   <span class="appname">SPIKE AI 積木編輯器</span>
@@ -257,8 +271,12 @@
   <button class="txtbtn" id="btnSave">儲存</button>
   <button class="txtbtn" id="btnCode">Python</button>
   <button class="txtbtn" id="btnDrawer">AI 模組</button>
+  <button class="verbtn" id="verBtn" title="版本與更新紀錄"></button>
 </div>
 
+<div class="verpop" id="verPop" hidden role="dialog" aria-label="版本與更新紀錄">
+  <h3>更新紀錄</h3><div class="now" id="verNow"></div><div id="verList"></div>
+</div>
 <div class="stage">
   <div class="canvaswrap">
     <div class="watermark" id="watermark" aria-hidden="true">未命名作品</div>
@@ -454,6 +472,39 @@ $('slotNext').onclick = () => moveSlot(1);
 $('slotCard').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') moveSlot(-1); if (e.key === 'ArrowRight') moveSlot(1); if (e.key === 'Escape') closeSlotCard(); });
 document.addEventListener('click', e => { if (!$('slotCard').hidden && !$('slotCard').contains(e.target) && !$('slotBtn').contains(e.target)) closeSlotCard(); });
 renderSlot(0);
+
+// =====================================================================
+// 版本與更新提示：每次改版都要改 meta app-version，並在 CHANGELOG 最前面加一筆
+// =====================================================================
+const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
+const CHANGELOG = [
+  ['2026.12.10-1825', '加入版本顯示和更新紀錄；有新版本時上方會提醒重新整理'],
+  ['2026.12.10-1821', '拖曳積木時左邊變成刪除區，拖到上面變紅色'],
+  ['2026.12.10-1817', '左下按鈕加說明泡泡、縮放到適合大小、收起積木區；新作品預設放「當程式啟動時」；積木白字加描邊'],
+  ['2026.12.10-1815', '作品名稱顯示在積木區左上；AI 模組面板預設收起；上方顯示存檔結果'],
+  ['2026.12.10-1810', '存到主機前先清空格子，避免主機跑到舊程式'],
+  ['2026.12.10-1800', '連線改成有插圖和步驟的視窗；SPIKE 風格的積木圖示、顏色和圓角'],
+];
+$('verBtn').textContent = 'v' + APP_VERSION;
+$('verNow').textContent = '目前版本 ' + APP_VERSION;
+$('verList').innerHTML = CHANGELOG.map(([v, t]) => `<div class="item"><b>${v}</b>${t}</div>`).join('');
+$('verBtn').onclick = e => { e.stopPropagation(); if (e.detail) $('verBtn').blur(); $('verPop').hidden = !$('verPop').hidden; };
+document.addEventListener('click', e => { if (!$('verPop').hidden && !$('verPop').contains(e.target)) $('verPop').hidden = true; });
+let updDismissed = false, latestVer = '';
+async function checkUpdate() {
+  if (location.protocol === 'file:' || updDismissed) return;
+  try {
+    const html = await (await fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' })).text();
+    const m = html.match(/name="app-version" content="([^"]+)"/);
+    if (m && m[1] !== APP_VERSION) { latestVer = m[1]; $('updBar').hidden = false; }
+  } catch (_) {}
+}
+// 加上版本號重新載入，避開瀏覽器快取（GitHub Pages 會快取約 10 分鐘）
+$('updNow').onclick = () => location.replace(location.pathname + '?v=' + encodeURIComponent(latestVer || Date.now()));
+$('updLater').onclick = () => { updDismissed = true; $('updBar').hidden = true; };
+setInterval(checkUpdate, 60000);
+window.addEventListener('focus', checkUpdate);
+setTimeout(checkUpdate, 5000);
 
 // =====================================================================
 // SPIKE 連線（官方協定 lego.github.io/spike-prime-docs，已實機驗證）
