@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1825">
+<meta name="app-version" content="2026.12.10-1828">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -478,6 +478,7 @@ renderSlot(0);
 // =====================================================================
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 const CHANGELOG = [
+  ['2026.12.10-1828', '打開時積木會擺在作品名稱下方，不會被「連線」鈕蓋住'],
   ['2026.12.10-1825', '加入版本顯示和更新紀錄；有新版本時上方會提醒重新整理'],
   ['2026.12.10-1821', '拖曳積木時左邊變成刪除區，拖到上面變紅色'],
   ['2026.12.10-1817', '左下按鈕加說明泡泡、縮放到適合大小、收起積木區；新作品預設放「當程式啟動時」；積木白字加描邊'],
@@ -1282,6 +1283,7 @@ $('fileOpen').onchange = async e => {
     if (d.name) { $('projName').value = d.name; syncName(); }
     renderClasses(); updateRecBtn();
     Blockly.serialization.workspaces.load(migrate(d.ws), ws);
+    requestAnimationFrame(placeBlocks);
     log(`已開啟專案（${classes.length} 類）`);
   } catch (err) { log('⚠ 開啟失敗：' + err.message); }
   e.target.value = '';
@@ -1298,6 +1300,20 @@ const STARTER = {
     { type: 'ai_when', x: 30, y: 380, fields: { CLS: '3' }, next: { block: { type: 'lt_clear' } } },
   ] }
 };
+// 打開時把積木整體擺到作品名稱下方，不要被左上的「連線」和作品名稱蓋到
+function placeBlocks() {
+  const tops = ws.getTopBlocks(false); if (!tops.length) return;
+  let minX = Infinity, minY = Infinity;
+  tops.forEach(b => { const r = b.getSvgRoot().getBoundingClientRect(); minX = Math.min(minX, r.left); minY = Math.min(minY, r.top); });
+  const area = $('blocklyDiv').getBoundingClientRect();
+  const tb = document.querySelector('.blocklyToolboxDiv');
+  const left = area.left + (tb ? tb.getBoundingClientRect().width : 0) + 44;
+  const top = $('watermark').getBoundingClientRect().bottom + 28;
+  const dx = (left - minX) / ws.scale, dy = (top - minY) / ws.scale;
+  if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+  Blockly.Events.disable();
+  try { tops.forEach(b => b.moveBy(dx, dy)); } finally { Blockly.Events.enable(); }
+}
 // 舊版存下來的積木換成新版的樣子（文字格、距離事件的數字格）
 function migrate(json) {
   const walk = o => {
@@ -1323,6 +1339,7 @@ function migrate(json) {
   const FRESH = { blocks: { languageVersion: 0, blocks: [{ type: 'evt_start', x: 40, y: 150 }] } };
   try { Blockly.serialization.workspaces.load(saved && saved.ws && saved.ws.blocks ? migrate(saved.ws) : FRESH, ws); }
   catch (e) { log('⚠ 上次的積木載入失敗，改成新作品'); Blockly.serialization.workspaces.load(FRESH, ws); }
+  requestAnimationFrame(placeBlocks);
   setConn(false);
   if (!navigator.bluetooth) log('⚠ 這個瀏覽器不能用藍牙，請用電腦版 Chrome 或 Edge');
   // 不自動開相機：需要 AI 時才按「開啟相機」，避免每次打開都跳出權限詢問
