@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1828">
+<meta name="app-version" content="2026.12.10-1830">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -45,8 +45,7 @@
   .txtbtn:hover { background: var(--canvas); color: var(--ink); }
   .txtbtn.on { background: var(--ink); color: #fff; }
 
-  .verbtn { background: none; border: none; font-size: 12.5px; color: var(--ink-3); padding: 6px 8px; border-radius: 6px; }
-  .verbtn:hover { background: var(--canvas); color: var(--ink-2); }
+  .verbtn { font-size: 12.5px; color: var(--ink-3); padding: 6px 8px; }
   .verbtn:focus:not(:focus-visible) { outline: none; }
   .verpop { position: fixed; top: 60px; right: 16px; z-index: 90; width: 340px; max-height: 70vh; overflow-y: auto; background: #fff; border-radius: 14px; box-shadow: 0 12px 32px rgba(35,38,47,.18); padding: 16px 18px; }
   .verpop h3 { margin: 0 0 4px; font-size: 16px; font-weight: 900; }
@@ -271,12 +270,9 @@
   <button class="txtbtn" id="btnSave">儲存</button>
   <button class="txtbtn" id="btnCode">Python</button>
   <button class="txtbtn" id="btnDrawer">AI 模組</button>
-  <button class="verbtn" id="verBtn" title="版本與更新紀錄"></button>
+  <span class="verbtn" id="verBtn" title="目前版本"></span>
 </div>
 
-<div class="verpop" id="verPop" hidden role="dialog" aria-label="版本與更新紀錄">
-  <h3>更新紀錄</h3><div class="now" id="verNow"></div><div id="verList"></div>
-</div>
 <div class="stage">
   <div class="canvaswrap">
     <div class="watermark" id="watermark" aria-hidden="true">未命名作品</div>
@@ -477,7 +473,9 @@ renderSlot(0);
 // 版本與更新提示：每次改版都要改 meta app-version，並在 CHANGELOG 最前面加一筆
 // =====================================================================
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
+// 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1830', '拿掉畫面上的更新紀錄，只顯示版本號'],
   ['2026.12.10-1828', '打開時積木會擺在作品名稱下方，不會被「連線」鈕蓋住'],
   ['2026.12.10-1825', '加入版本顯示和更新紀錄；有新版本時上方會提醒重新整理'],
   ['2026.12.10-1821', '拖曳積木時左邊變成刪除區，拖到上面變紅色'],
@@ -487,10 +485,6 @@ const CHANGELOG = [
   ['2026.12.10-1800', '連線改成有插圖和步驟的視窗；SPIKE 風格的積木圖示、顏色和圓角'],
 ];
 $('verBtn').textContent = 'v' + APP_VERSION;
-$('verNow').textContent = '目前版本 ' + APP_VERSION;
-$('verList').innerHTML = CHANGELOG.map(([v, t]) => `<div class="item"><b>${v}</b>${t}</div>`).join('');
-$('verBtn').onclick = e => { e.stopPropagation(); if (e.detail) $('verBtn').blur(); $('verPop').hidden = !$('verPop').hidden; };
-document.addEventListener('click', e => { if (!$('verPop').hidden && !$('verPop').contains(e.target)) $('verPop').hidden = true; });
 let updDismissed = false, latestVer = '';
 async function checkUpdate() {
   if (location.protocol === 'file:' || updDismissed) return;
