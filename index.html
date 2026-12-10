@@ -50,6 +50,8 @@
   #blocklyDiv { position: absolute; inset: 0; z-index: 1; }
   .canvaswrap { background: #f5f6f8; }
   .canvaswrap.flyout-open .hubbtn, .canvaswrap.flyout-open .viewbar { opacity: 0; pointer-events: none; }
+  .canvaswrap.palette-hidden .hubbtn, .canvaswrap.palette-hidden .viewbar { left: 24px; }
+  .canvaswrap.palette-hidden .watermark { left: 24px; }
   .blocklySvg { background-color: transparent !important; }
 
   /* 連線泡泡（左上，跟 SPIKE App 同位置） */
@@ -94,8 +96,15 @@
 
   /* 縮放、復原（左下，跟 SPIKE App 同位置） */
   .viewbar { position: absolute; left: 110px; bottom: 22px; z-index: 15; display: flex; align-items: center; gap: 4px; }
-  .viewbar button { width: 40px; height: 40px; border: none; background: none; border-radius: 10px; color: #6b7180; display: grid; place-items: center; }
-  .viewbar button:hover:not(:disabled) { background: #e9ebef; color: var(--ink); }
+  .viewbar button { position: relative; width: 42px; height: 42px; border: 2px solid transparent; background: none; border-radius: 50%; color: #6b7180; display: grid; place-items: center; }
+  .viewbar button:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); background: #fff; }
+  .viewbar button:focus:not(:focus-visible) { outline: none; }
+  .viewbar button.flip svg { transform: rotate(180deg); }
+  /* 滑鼠停在按鈕上時，上方出現說明（SPIKE 的樣子） */
+  [data-tip] { position: relative; }
+  [data-tip]:hover::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); background: #fff; color: var(--ink-2); font-size: 13px; font-weight: 500; white-space: nowrap; padding: 7px 12px; border-radius: 8px; box-shadow: 0 4px 14px rgba(35,38,47,.16); pointer-events: none; z-index: 40; }
+  [data-tip]:disabled:hover::after { display: none; }
+  .runbar [data-tip]:hover::after { left: auto; right: 0; transform: none; }
   .viewbar svg { width: 24px; height: 24px; }
   .viewbar .sep { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
   .watermark { position: absolute; left: 106px; top: 104px; z-index: 0; pointer-events: none; font-size: 72px; font-weight: 900; color: rgba(35,38,47,.07); white-space: nowrap; max-width: calc(100% - 140px); overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
@@ -319,12 +328,13 @@
     </div>
 
     <div class="viewbar" aria-label="檢視">
-      <button id="vFit" title="把所有積木移到畫面中間"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
-      <button id="vOut" title="縮小"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M16.5 16.5L21 21"/></svg></button>
-      <button id="vIn" title="放大"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M16.5 16.5L21 21"/></svg></button>
+      <button id="vFit" data-tip="縮放到適合大小" aria-label="縮放到適合大小"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
+      <button id="vOut" data-tip="縮小" aria-label="縮小"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M16.5 16.5L21 21"/></svg></button>
+      <button id="vIn" data-tip="放大" aria-label="放大"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M16.5 16.5L21 21"/></svg></button>
       <span class="sep"></span>
-      <button id="vUndo" title="復原"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
-      <button id="vRedo" title="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+      <button id="vUndo" data-tip="復原" aria-label="復原"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button id="vRedo" data-tip="重做" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+      <button id="vPalette" data-tip="收起積木區" aria-label="收起積木區"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg></button>
     </div>
     <div class="trashhint" id="trashHint" hidden>要刪除積木：拖回左邊的積木區放開</div>
 
@@ -333,8 +343,8 @@
         <span id="slotMini"></span>
         <svg class="chev" viewBox="0 0 12 12"><path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
       </button>
-      <button class="round stop" id="btnStop" disabled title="停止主機上的程式" aria-label="停止"><svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></svg></button>
-      <button class="round run" id="btnRun" title="存到主機並執行" aria-label="存到主機並執行"><svg viewBox="0 0 24 24"><path d="M8.5 5.5v13l10-6.5z"/></svg></button>
+      <button class="round stop" id="btnStop" disabled data-tip="停止" aria-label="停止"><svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></svg></button>
+      <button class="round run" id="btnRun" data-tip="存到主機並執行" aria-label="存到主機並執行"><svg viewBox="0 0 24 24"><path d="M8.5 5.5v13l10-6.5z"/></svg></button>
     </div>
   </div>
 
@@ -918,7 +928,15 @@ const syncName = () => { $('watermark').textContent = $('projName').value.trim()
 $('projName').addEventListener('input', syncName);
 $('vIn').onclick = () => ws.zoomCenter(1);
 $('vOut').onclick = () => ws.zoomCenter(-1);
-$('vFit').onclick = () => { ws.setScale(1.0); ws.scrollCenter(); };
+$('vFit').onclick = () => { if (ws.getTopBlocks(false).length) ws.zoomToFit(); else { ws.setScale(1.0); ws.scrollCenter(); } };
+$('vPalette').onclick = () => {
+  const tb = ws.getToolbox(), show = !tb.isVisible();
+  tb.setVisible(show); if (!show) tb.clearSelection();
+  $('vPalette').classList.toggle('flip', !show);
+  const tip = show ? '收起積木區' : '打開積木區'; $('vPalette').dataset.tip = tip; $('vPalette').setAttribute('aria-label', tip);
+  document.querySelector('.canvaswrap').classList.toggle('palette-hidden', !show);
+  setTimeout(() => Blockly.svgResize(ws), 0);
+};
 $('vUndo').onclick = () => ws.undo(false);
 $('vRedo').onclick = () => ws.undo(true);
 // 拖曳積木時提示怎麼刪除（SPIKE 也是拖回左邊刪除，不另外放垃圾桶）
