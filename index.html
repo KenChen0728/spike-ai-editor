@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1935">
+<meta name="app-version" content="2026.12.10-1940">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -61,6 +61,7 @@
   .canvaswrap { flex: 1; position: relative; min-width: 0; }
   #blocklyDiv { position: absolute; inset: 0; z-index: 1; }
   .canvaswrap { background: #f5f6f8; }
+  .canvaswrap.flyout-open .portstrip,
   .canvaswrap.flyout-open .hubbtn, .canvaswrap.flyout-open .viewbar { opacity: 0; pointer-events: none; }
   .blocklySvg { background-color: transparent !important; }
 
@@ -133,6 +134,32 @@
   .wires circle { fill: #9aa0ad; }
   .wires { z-index: 2; }
   #hubDone .donebtns { margin-top: 14px; }
+  .rename { background: none; border: none; color: #2f7de1; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+  .rename:hover { background: #eef4fd; } .rename:disabled { color: var(--ink-3); background: none; cursor: default; }
+  .hubtitle h2[contenteditable="true"] { outline: none; box-shadow: 0 2px 0 #3b8ff5; }
+  .slotsec { max-width: 620px; margin: 4px auto 0; border-top: 1px solid var(--line); padding-top: 12px; }
+  .sechd { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--ink-2); margin-bottom: 8px; }
+  .sechd b { color: var(--ink); font-size: 14px; }
+  .sechd .grow { flex: 1; } .sechd .muted { color: var(--ink-3); }
+  .legend { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); }
+  .legend .sq { display: inline-block; width: 11px; height: 11px; border-radius: 3px; border: 1.5px solid #dfe2e8; margin-left: 6px; }
+  .legend .sq.full { background: #7d828c; border-color: #7d828c; margin-left: 0; }
+  .slotstrip.wide { grid-template-columns: repeat(19, 28px); gap: 4px; margin-top: 0; }
+  .slotstrip.wide button { height: 28px; font-size: 12px; }
+  .slotsec .note { font-size: 12px; color: var(--ink-3); margin-top: 8px; text-align: center; }
+  .portstrip { position: absolute; top: 16px; left: 174px; z-index: 15; display: flex; align-items: flex-start; gap: 10px; }
+  .portstrip .items { display: flex; gap: 16px; }
+  .portstrip.closed .items { display: none; }
+  .portstrip.closed .tog svg { transform: rotate(180deg); }
+  .pi { display: grid; grid-template-columns: auto 38px; column-gap: 4px; row-gap: 3px; align-items: center; }
+  .pi .L { font-size: 15px; font-weight: 700; color: #6b6e75; }
+  .pi .ic { width: 38px; height: 38px; border-radius: 9px; border: 2px solid #9aa0ad; background: #fff; display: grid; place-items: center; }
+  .pi .ic svg { width: 26px; height: 26px; }
+  .pi .v { grid-column: 2; text-align: center; font-size: 12.5px; font-weight: 700; color: #2f7de1; white-space: nowrap; }
+  .pi .v .sw { width: 9px; height: 9px; margin-right: 2px; }
+  .portstrip .tog { margin-top: 8px; width: 24px; height: 38px; border-radius: 7px; border: 1.5px solid #c7cbd3; background: #fff; color: #6b6e75; display: grid; place-items: center; padding: 0; cursor: pointer; }
+  .portstrip .tog:hover { background: #f4f5f7; }
+  .portstrip .tog:focus:not(:focus-visible) { outline: none; }
   .bighub .pl.on { fill: #2f7de1; }
   .modal .sheet:focus { outline: none; }
   .donebtns .solid { background: var(--ink); color: #fff; }
@@ -324,6 +351,10 @@
       <span class="disc"><svg viewBox="0 0 24 24"><rect x="6.3" y="2.2" width="11.4" height="19.6" rx="1.9" fill="#fff" stroke="#7b7d82" stroke-width="1.8"/><circle cx="15.1" cy="5" r="1.2" fill="#7b7d82"/><circle cx="12" cy="17.5" r="2.1" fill="#fff" stroke="#7b7d82" stroke-width="1.7"/></svg><span class="badge">✓</span></span>
       <span class="lbl" id="status">連線</span>
     </button>
+    <div class="portstrip" id="portStrip" hidden>
+      <div class="items" id="stripItems"></div>
+      <button class="tog" id="stripTog" aria-label="收起連接埠資訊"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    </div>
     <div class="modal" id="hubModal" hidden role="dialog" aria-modal="true" aria-labelledby="hubTitle">
       <div class="sheet" tabindex="-1">
         <button class="x" id="hubClose" aria-label="關閉">
@@ -364,7 +395,7 @@
         </div>
         <div id="hubDone" hidden>
           <div class="dhead2">
-            <div class="hubtitle"><h2 id="hubName"></h2><div class="hubmeta"><span id="hubFw">主機韌體 —</span><span class="batt"><svg viewBox="0 0 26 14"><rect x="1" y="1" width="21" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="23" y="4.5" width="2" height="5" rx="1" fill="currentColor"/><rect id="battFill" x="3" y="3" width="17" height="8" rx="1.2" fill="currentColor"/></svg><span id="battPct">—</span></span></div></div>
+            <div class="hubtitle"><h2 id="hubName"></h2><div class="hubmeta"><span id="hubFw">主機韌體 —</span><button class="rename" id="btnRename"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 00-3-3L5 17v3z"/><path d="M14 7.5l2.5 2.5"/></svg>重新命名</button><span class="batt"><svg viewBox="0 0 26 14"><rect x="1" y="1" width="21" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="23" y="4.5" width="2" height="5" rx="1" fill="currentColor"/><rect id="battFill" x="3" y="3" width="17" height="8" rx="1.2" fill="currentColor"/></svg><span id="battPct">—</span></span></div></div>
             <button class="discbtn" id="btnDisc">中斷連線</button>
           </div>
           <div class="imurow">
@@ -383,6 +414,11 @@
               <circle cx="84" cy="201" r="15" fill="#fff" stroke="#22b35e" stroke-width="3"/>
             </svg>
             <div class="col right"><div class="port" data-p="1"></div><div class="port" data-p="3"></div><div class="port" data-p="5"></div></div>
+          </div>
+          <div class="slotsec">
+            <div class="sechd"><b>主機裡的程式</b><span class="legend"><i class="sq full"></i>有程式<i class="sq"></i>空的</span><span class="grow"></span><span class="muted" id="dashSlotState"></span><button class="rename" id="btnRescan">重新查詢</button></div>
+            <div class="slotstrip wide" id="dashSlotStrip"></div>
+            <div class="note">第 19 格留給編輯器查詢用，查的時候會被覆蓋再清空。</div>
           </div>
           <div class="donebtns"><button class="solid" id="hubOk">完成</button></div>
         </div>
@@ -553,10 +589,14 @@ function renderSlotInfo() {
   else { full = slotFilled.has(currentSlot); txt = full ? '這格有程式' : '這格是空的'; }
   st.className = 'slotstate' + (full ? ' full' : '');
   st.innerHTML = `<span class="dot"></span>${txt}`;
-  $('slotStrip').innerHTML = Array.from({ length: SLOTS }, (_, k) =>
-    `<button data-k="${k}" class="${slotFilled && slotFilled.has(k) ? 'full' : ''}${k === currentSlot ? ' cur' : ''}" aria-label="格子 ${k}">${k}</button>`).join('');
+  const tiles = Array.from({ length: SLOTS }, (_, k) =>
+    `<button data-k="${k}" class="${slotFilled && slotFilled.has(k) ? 'full' : ''}${k === currentSlot ? ' cur' : ''}" aria-label="格子 ${k}${slotFilled ? (slotFilled.has(k) ? '，有程式' : '，空的') : ''}">${k}</button>`).join('');
+  $('slotStrip').innerHTML = tiles; $('dashSlotStrip').innerHTML = tiles;
+  $('dashSlotState').textContent = scanning ? '正在查詢…' : '';
+  $('btnRescan').disabled = scanning || !connected;
 }
-$('slotStrip').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = +b.dataset.k; const dir = k > currentSlot ? 1 : k < currentSlot ? -1 : 0; currentSlot = k; renderSlot(dir); };
+$('dashSlotStrip').onclick = $('slotStrip').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = +b.dataset.k; const dir = k > currentSlot ? 1 : k < currentSlot ? -1 : 0; currentSlot = k; renderSlot(dir); };
+$('btnRescan').onclick = () => scanSlots();
 async function scanSlots() {
   if (!connected || busy || scanning) return;
   scanning = true; busy = true; renderSlotInfo();
@@ -587,6 +627,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1940', '主機資訊頁加「主機裡的程式」和重新命名；畫布左上角顯示接了哪些裝置（可收起）'],
   ['2026.12.10-1935', '格子卡片顯示哪幾格有程式（借用第 19 格查詢，可選格子改成 0～18）'],
   ['2026.12.10-1930', '主機狀態加測試按鈕：上傳小程式到第 19 格，讓主機列出儲存的資料夾'],
   ['2026.12.10-1925', '主機狀態：修正顏色感測器資料長度（10 bytes），電量和 C～F 裝置恢復正常；角度改成度、壓力改成牛頓、馬達 0～359°'],
@@ -674,7 +715,7 @@ function handle(m) {
   if (waiters[m[0]]) { const w = waiters[m[0]]; delete waiters[m[0]]; w(m); }
   switch (m[0]) {
     case 0x01: maxPacket = u16(m, 9); maxChunkSize = u16(m, 13); log(`主機韌體 ${m[5]}.${m[6]}.${u16(m, 7)}`);
-      $('hubFw').textContent = `主機韌體 ${m[5]}.${m[6]}.${u16(m, 7)}`; if (!$('hubModal').hidden) watchHub(true); break;
+      $('hubFw').textContent = `主機韌體 ${m[5]}.${m[6]}.${u16(m, 7)}`; watchHub(true); break;
     case 0x20: log(m[1] === 0 ? '主機：程式開始執行' : '主機：程式已停止'); break;
     case 0x3C: onDevices(m.slice(3, 3 + u16(m, 1))); break;
     case 0x21: { // 主機印出的文字（程式錯誤會從這裡出來）
@@ -705,17 +746,18 @@ function setConn(on, name) {
   $('btnClearSlot').disabled = !on;
   $('btnClearSlot').title = on ? '' : '先連線主機才能清空';
   if (on) $('hubName').textContent = name;
-  else { watching = false; closeHub(); slotFilled = null; }
+  else { watching = false; closeHub(); slotFilled = null; for (const k in portSeen) delete portSeen[k]; $('stripItems').innerHTML = ''; }
+  $('portStrip').hidden = !on;
   renderSlotInfo();
 }
-function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); if (connected) watchHub(true); }
-function closeHub() { $('hubModal').hidden = true; watchHub(false); wireSig = null; rawLogged = 0; badLogged = false; }
+function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); wireSig = null; renderSlotInfo(); if (connected && !slotFilled) scanSlots(); }
+function closeHub() { $('hubModal').hidden = true; stopRename(false); }
 // ---------- 主機狀態：請主機定時回報電量、角度、各連接埠的裝置和數值（官方 DeviceNotification）----------
 let watching = false;
 async function watchHub(on) {
   if (!connected || on === watching) return;
   watching = on;
-  const ms = on ? 200 : 0;
+  const ms = on ? 250 : 0;
   try { await send([0x28, ms & 0xFF, ms >> 8]); } catch (_) {}
 }
 const COLOR_NAME = { '-1': ['沒有', '#ffffff'], 0: ['黑', '#222'], 1: ['洋紅', '#e0399b'], 2: ['紫', '#8e5bd8'], 3: ['藍', '#2f6fe1'], 4: ['天藍', '#4cbfe6'], 5: ['青綠', '#2fb5a3'], 6: ['綠', '#2fa36b'], 7: ['黃', '#ffcf00'], 8: ['橘', '#f08c00'], 9: ['紅', '#e5484d'], 10: ['白', '#ffffff'] };
@@ -776,7 +818,7 @@ function onDevices(p) {
     else if (t === 0x0A) ports[m[1]] = { icon: 'motor', val: `${(s16(m, 3) + 360) % 360}°`, sub: '位置' };
     else if (t === 0x0B) ports[m[1]] = { icon: 'force', val: `${+(m[2] / 10).toFixed(1)} 牛頓`, sub: m[3] ? '被按壓' : '壓力' };
     else if (t === 0x0C) { const c = COLOR_NAME[(m[2] << 24 >> 24)] || ['—', '#fff']; ports[m[1]] = { icon: 'color', val: `<span class="sw" style="background:${c[1]}"></span>${c[0]}`, sub: '顏色' }; }
-    else if (t === 0x0D) { const d = s16(m, 2); ports[m[1]] = { icon: 'distance', val: d < 0 ? '—' : `${Math.round(d / 10)} 公分`, sub: '距離' }; }
+    else if (t === 0x0D) { const d = s16(m, 2); ports[m[1]] = { icon: 'distance', val: d < 0 ? '200 公分' : `${Math.round(d / 10)} 公分`, sub: '距離' }; }
     else if (t === 0x0E) ports[m[1]] = { icon: 'light', val: '', sub: '3×3 燈' };
     i += n;
   }
@@ -790,7 +832,53 @@ function onDevices(p) {
     el.classList.toggle('empty', !d);
     el.innerHTML = d ? `<span class="dev">${DEV_ICON[d.icon]}</span><span class="val">${d.val}<small>${L}　${d.sub}</small></span>` : '';
   });
+  // 畫布左上角：跟官方一樣，連線按鈕旁邊列出接了哪些裝置
+  $('stripItems').innerHTML = Object.keys(ports).sort().map(k => { const d = ports[k];
+    return `<div class="pi"><span class="L">${'ABCDEF'[k]}</span><span class="ic">${DEV_ICON[d.icon]}</span><span class="v">${d.val}</span></div>`; }).join('');
 }
+let stripOpen = true;
+try { stripOpen = localStorage.getItem('spikeStripOpen') !== '0'; } catch (_) {}
+function setStrip() {
+  $('portStrip').classList.toggle('closed', !stripOpen);
+  $('stripTog').setAttribute('aria-label', stripOpen ? '收起連接埠資訊' : '展開連接埠資訊');
+}
+$('stripTog').onclick = e => { stripOpen = !stripOpen; try { localStorage.setItem('spikeStripOpen', stripOpen ? '1' : '0'); } catch (_) {} setStrip(); if (e.detail) e.currentTarget.blur(); };
+setStrip();
+// ---------- 主機改名（官方 SetHubNameRequest 0x16）----------
+let oldName = '';
+function stopRename(save) {
+  const h = $('hubName');
+  if (h.getAttribute('contenteditable') !== 'true') return;
+  h.setAttribute('contenteditable', 'false');
+  $('btnRename').disabled = false;
+  const name = h.textContent.trim();
+  if (!save || !name || name === oldName) { h.textContent = oldName; return; }
+  renameHub(name);
+}
+async function renameHub(name) {
+  const b = Array.from(new TextEncoder().encode(name));
+  if (b.length > 29) { toast('名字太長了，中文大約 9 個字以內'); $('hubName').textContent = oldName; return; }
+  try {
+    await send([0x16, ...b, 0]);
+    const r = await waitFor(0x17, 3000);
+    if (r[1] !== 0) throw new Error('主機不接受這個名字');
+    $('hubName').textContent = name; $('status').textContent = name;
+    $('hubBtn').title = '已連線：' + name;
+    log(`主機改名為「${name}」`); toast(`主機名稱改成「${name}」`);
+  } catch (e) { $('hubName').textContent = oldName; toast('改名失敗：' + e.message); }
+}
+$('btnRename').onclick = () => {
+  if (!connected) return;
+  const h = $('hubName'); oldName = h.textContent;
+  h.setAttribute('contenteditable', 'true'); $('btnRename').disabled = true; h.focus();
+  const r = document.createRange(); r.selectNodeContents(h); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+};
+$('hubName').addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  if (e.key === 'Enter') { e.preventDefault(); stopRename(true); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stopRename(false); }
+});
+$('hubName').addEventListener('blur', () => stopRename(true));
 function hubError(msg) { $('hubErr').textContent = msg; $('hubErr').hidden = false; }
 $('hubBtn').onclick = e => { if (e.detail) $('hubBtn').blur(); openHub(); };
 $('hubClose').onclick = closeHub;
