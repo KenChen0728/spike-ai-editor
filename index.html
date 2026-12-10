@@ -108,6 +108,12 @@
   .viewbar svg { width: 24px; height: 24px; }
   .viewbar .sep { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
   .watermark { position: absolute; left: 106px; top: 104px; z-index: 0; pointer-events: none; font-size: 72px; font-weight: 900; color: rgba(35,38,47,.07); white-space: nowrap; max-width: calc(100% - 140px); overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+  /* 拖曳積木時，左邊分類欄變成刪除區（MakeCode 的做法） */
+  .deletezone { position: absolute; left: 0; top: 0; bottom: 0; z-index: 5; pointer-events: none; display: grid; place-items: center; background: rgba(255,255,255,.88); opacity: 0; transition: opacity .12s, background .12s; }
+  .deletezone svg { width: 40px; height: 40px; color: #9aa0ad; transition: transform .12s, color .12s; }
+  .deletezone.on { opacity: 1; }
+  .deletezone.hot { background: #e5484d; }
+  .deletezone.hot svg { color: #fff; transform: scale(1.25); }
   .trashhint { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 15; background: var(--ink); color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; pointer-events: none; }
 
   /* 執行區（右下，跟 SPIKE App 同位置） */
@@ -336,6 +342,7 @@
       <button id="vRedo" data-tip="重做" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
       <button id="vPalette" data-tip="收起積木區" aria-label="收起積木區"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg></button>
     </div>
+    <div class="deletezone" id="deleteZone" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg></div>
     <div class="trashhint" id="trashHint" hidden>要刪除積木：拖回左邊的積木區放開</div>
 
     <div class="runbar">
@@ -923,6 +930,25 @@ const ws = Blockly.inject('blocklyDiv', {
   move: { scrollbars: true, drag: true, wheel: false },
 });
 new ResizeObserver(() => Blockly.svgResize(ws)).observe($('blocklyDiv'));
+// ---------- 刪除區：拖曳時分類欄蓋上垃圾桶，拖到上面變紅色 ----------
+let dzRect = null;
+function onDragMove(ev) {
+  if (!dzRect) return;
+  const hot = ev.clientX >= dzRect.left && ev.clientX <= dzRect.right && ev.clientY >= dzRect.top && ev.clientY <= dzRect.bottom;
+  $('deleteZone').classList.toggle('hot', hot);
+}
+function setDeleteZone(on) {
+  const dz = $('deleteZone'), tb = document.querySelector('.blocklyToolboxDiv');
+  if (on && tb && tb.offsetWidth) {
+    const wrap = document.querySelector('.canvaswrap').getBoundingClientRect(), r = tb.getBoundingClientRect();
+    dz.style.width = r.width + 'px'; dz.style.left = (r.left - wrap.left) + 'px';
+    dzRect = r; dz.classList.add('on');
+    document.addEventListener('pointermove', onDragMove, true);
+  } else {
+    dzRect = null; dz.classList.remove('on', 'hot');
+    document.removeEventListener('pointermove', onDragMove, true);
+  }
+}
 // 作品名稱淡淡地印在積木區左上（SPIKE App 的樣子）
 const syncName = () => { $('watermark').textContent = $('projName').value.trim() || '未命名作品'; };
 $('projName').addEventListener('input', syncName);
@@ -942,7 +968,7 @@ $('vRedo').onclick = () => ws.undo(true);
 // 拖曳積木時提示怎麼刪除（SPIKE 也是拖回左邊刪除，不另外放垃圾桶）
 ws.addChangeListener(e => {
   if (e.type === Blockly.Events.TOOLBOX_ITEM_SELECT) document.querySelector('.canvaswrap').classList.toggle('flyout-open', !!e.newItem);
-  if (e.type === Blockly.Events.BLOCK_DRAG) { $('trashHint').textContent = '要刪除積木：拖回左邊的積木區放開'; $('trashHint').hidden = !e.isStart; }
+  if (e.type === Blockly.Events.BLOCK_DRAG) setDeleteZone(e.isStart);
   $('vUndo').disabled = !ws.getUndoStack().length; $('vRedo').disabled = !ws.getRedoStack().length;
 });
 function refreshAiBlocks() {
