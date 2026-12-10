@@ -382,6 +382,11 @@
 // 小工具
 // =====================================================================
 const $ = id => document.getElementById(id);
+let toastTimer = null;
+function toast(msg) {
+  const el = $('trashHint'); el.textContent = msg; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; el.textContent = '要刪除積木：拖回左邊的積木區放開'; }, 4000);
+}
 function log(msg) {
   const t = new Date().toLocaleTimeString('zh-TW', { hour12: false });
   $('log').textContent += `[${t}] ${msg}\n`;
@@ -907,7 +912,7 @@ $('vUndo').onclick = () => ws.undo(false);
 $('vRedo').onclick = () => ws.undo(true);
 // 拖曳積木時提示怎麼刪除（SPIKE 也是拖回左邊刪除，不另外放垃圾桶）
 ws.addChangeListener(e => {
-  if (e.type === Blockly.Events.BLOCK_DRAG) $('trashHint').hidden = !e.isStart;
+  if (e.type === Blockly.Events.BLOCK_DRAG) { $('trashHint').textContent = '要刪除積木：拖回左邊的積木區放開'; $('trashHint').hidden = !e.isStart; }
   $('vUndo').disabled = !ws.getUndoStack().length; $('vRedo').disabled = !ws.getRedoStack().length;
 });
 function refreshAiBlocks() {
@@ -933,7 +938,7 @@ $('btnDrawer').onclick = () => { const d = $('drawer'); d.hidden = !d.hidden; $(
 $('btnRun').onclick = () => runProgram(true);
 async function runProgram(andRun) {
   const { code, count } = generatePython(ws);
-  if (!count) { log('⚠ 要有「當…」開頭的積木（例如「當程式啟動時」「當 AI 辨識到」），程式才知道什麼時候開始'); return; }
+  if (!count) { toast('先放一個「當…」開頭的積木（例如事件裡的「當程式啟動時」），程式才知道什麼時候開始'); return; }
   if (!connected) { openHub(); return; }
   if (busy) return;
   busy = true; $('btnRun').disabled = true; $('btnRun').classList.add('busy');
@@ -942,9 +947,10 @@ async function runProgram(andRun) {
     log(`存到格子 ${slot}…（${new TextEncoder().encode(code).length} bytes）`);
     await uploadAndRun(slot, code, andRun);
     log(andRun ? '✅ 已存到格子 ' + slot + '，開始執行' : '✅ 已存到格子 ' + slot + '（在主機上選這格、按中間鍵就會執行）');
+    toast(andRun ? `已存到格子 ${slot}，開始執行` : `已存到格子 ${slot}，在主機上選這格、按中間鍵就會執行`);
     // 程式剛啟動，把 AI 目前看到的結果補傳一次
     setTimeout(() => { if (lastFired) sendTunnel(lastFired); }, 1200);
-  } catch (e) { log('⚠ 上傳失敗：' + e.message); }
+  } catch (e) { log('⚠ 上傳失敗：' + e.message); toast('存到主機失敗：' + e.message + '。打開「AI 模組」→「紀錄」可以看詳細訊息'); }
   busy = false; $('btnRun').disabled = false; $('btnRun').classList.remove('busy');
 }
 $('btnStop').onclick = async () => { try { await send([0x1E, 0x01, currentSlot]); } catch (e) { log('⚠ ' + e.message); } };
