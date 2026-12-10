@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1840">
+<meta name="app-version" content="2026.12.10-1842">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -150,7 +150,9 @@
   .hubpic::after { content: ""; position: absolute; bottom: 10px; left: 50%; width: 20px; height: 20px; margin-left: -13px; border-radius: 50%; border: 3px solid #7d828c; }
   .hubpic .mx { position: absolute; left: 0; right: 0; top: 26px; display: flex; justify-content: center; }
   .hubpic .mx svg { height: 62px; width: auto; }
-  .slotcard .note2 { font-size: 12px; color: var(--ink-3); margin-top: 10px; }
+  .slotcard .clearslot { margin-top: 12px; background: none; border: none; color: #c62828; font-size: 13.5px; font-weight: 500; padding: 6px 12px; border-radius: 999px; }
+  .slotcard .clearslot:hover:not(:disabled) { background: #fdecec; }
+  .slotcard .clearslot:disabled { color: var(--ink-3); }
   .round { border: none; border-radius: 50%; display: grid; place-items: center; }
   .round { width: 58px; height: 58px; background: #c9ccd2; transition: background .15s, transform .1s; }
   .round svg { fill: #fff; }
@@ -333,7 +335,7 @@
     </div>
 
     <div class="slotcard" id="slotCard" hidden role="dialog" aria-label="選擇格子">
-      <div class="ttl">存到主機的格子</div>
+      <div class="ttl" id="slotTitle">存到主機</div>
       <div class="body">
         <button class="arrow" id="slotPrev" aria-label="上一格"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
         <div class="hubpic"><div class="mx" id="slotBig"></div></div>
@@ -342,7 +344,7 @@
           <button class="dl" id="btnDownload" title="只存進主機，先不執行" aria-label="只存進主機"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
         </div>
       </div>
-      <div class="note2">主機上按左右鍵也能切換格子</div>
+      <button class="clearslot" id="btnClearSlot" disabled>清空這格程式</button>
     </div>
 
     <div class="viewbar" aria-label="檢視">
@@ -472,6 +474,7 @@ renderSlot(0);
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1842', '格子卡片標題顯示主機名稱；加入「清空這格程式」'],
   ['2026.12.10-1840', '加入 SPIKE 的停止積木：停止〔所有／這個程式堆疊／並結束程式〕、停止其他程式堆疊'],
   ['2026.12.10-1836', '積木跑完程式不會自己結束，跟 SPIKE 官方一樣要按停止'],
   ['2026.12.10-1833', '積木抽屜固定大小、不跟著縮放；拿掉收起積木區按鈕'],
@@ -578,6 +581,9 @@ function setConn(on, name) {
   $('hubBtn').title = on ? '已連線：' + name : '連線 SPIKE 主機';
   $('hubPick').hidden = on; $('hubDone').hidden = !on;
   document.querySelector('#hubModal .sheet').classList.toggle('compact', on);
+  $('slotTitle').textContent = on ? `存到「${name}」` : '存到主機';
+  $('btnClearSlot').disabled = !on;
+  $('btnClearSlot').title = on ? '' : '先連線主機才能清空';
   if (on) $('hubName').textContent = name;
   else closeHub();
 }
@@ -1069,6 +1075,21 @@ async function runProgram(andRun) {
 }
 $('btnStop').onclick = async () => { try { await send([0x1E, 0x01, currentSlot]); } catch (e) { log('⚠ ' + e.message); } };
 $('btnDownload').onclick = () => { closeSlotCard(); runProgram(false); };
+// 清空選到的那一格（主機沒辦法告訴我們哪幾格有程式，所以直接清，不管原本有沒有）
+$('btnClearSlot').onclick = async () => {
+  if (!connected || busy) return;
+  const slot = currentSlot;
+  if (!confirm(`清空主機的格子 ${slot}？裡面原本的程式會被刪掉。`)) return;
+  busy = true;
+  try {
+    try { await send([0x1E, 0x01, slot]); await waitFor(0x1F, 1500); } catch (_) {}
+    await send([0x46, slot]);
+    const r = await waitFor(0x47, 2000);
+    toast(r[1] === 0 ? `格子 ${slot} 已清空` : `格子 ${slot} 原本就是空的`);
+    log(r[1] === 0 ? `已清空格子 ${slot}` : `格子 ${slot} 原本就是空的`);
+  } catch (e) { toast('清空失敗：' + e.message); }
+  busy = false;
+};
 
 // =====================================================================
 // AI：類別列表、鏡頭、框選、辨識
