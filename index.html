@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.36">
+<meta name="app-version" content="2026.12.10.37">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -340,7 +340,8 @@
   /* 積木上的下拉選單：深一點的膠囊底、白字（SPIKE 的樣子） */
   .blocklyDropdownRect { fill: rgba(0,0,0,.16) !important; stroke: none !important; }
   /* 官方樣式的選擇器面板 */
-  .pickpanel { padding: 10px; font-family: inherit; }
+  .pickpanel { padding: 10px; font-family: inherit; zoom: var(--pick-zoom, 1); }
+  .blocklyDropDownDiv .blocklyMenu { zoom: var(--menu-zoom, 1.2); }
   .pickpanel button { border: none; padding: 0; cursor: pointer; font: inherit; }
   .pickpanel button:focus:not(:focus-visible) { outline: none; }
   .iconrow { display: flex; gap: 8px; }
@@ -781,6 +782,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.37', '選單字跟著積木大小；選擇器標出插著馬達的埠；沒設定移動馬達時自動用插著的兩顆'],
   ['2026.12.10.36', '選單照官方改：馬達連接埠主機圖（可多個／所有）、移動馬達主機圖、↑↓ 方向、↻↺ 轉向、方向盤轉盤、點陣圖案自己畫、顏色色塊；移動加「向〔右: 30〕移動」'],
   ['2026.12.10.34', '0～19 格都能用；加「全部清空」；編輯器的程式執行時自動回報哪幾格有程式；查詢改借空格'],
   ['2026.12.10.33', '拿掉「空格會不會拒絕執行」測試（主機兩種都接受，方法不可行）'],
@@ -1291,8 +1293,9 @@ class PairPickField extends PickField {
         + motor('L', 50, 34) + motor('R', 356, 418)
         + `<rect x="160" y="8" width="150" height="234" rx="14" fill="none" stroke="#111" stroke-width="2.4"/>`
         + port('A', 160, 36) + port('C', 160, 92) + port('E', 160, 148) + port('B', 276, 36) + port('D', 276, 92) + port('F', 276, 148)
+        + motorPorts().map(p => { const i = 'ACEBDF'.indexOf(p); return motorMark(i < 3 ? 210 : 260, [59, 115, 171][i % 3], col); }).join('')
         + `<circle cx="235" cy="212" r="19" fill="none" stroke="#111" stroke-width="2.4"/><circle cx="235" cy="212" r="14" fill="none" stroke="${dk}" stroke-width="2"/></svg>`
-        + `<div class="pairtip">先點左邊或右邊的馬達，再點主機上的連接埠</div>`;
+        + `<div class="pairtip">先點左邊或右邊的馬達，再點主機上的連接埠</div>` + motorTip();
       panel.querySelectorAll('.pm').forEach(g => g.onclick = () => { this.active = g.dataset.m; draw(); });
       panel.querySelectorAll('.pp').forEach(g => g.onclick = () => {
         let [l, r] = this.getValue().split('+'); const p = g.dataset.p;
@@ -1414,11 +1417,16 @@ Blockly.fieldRegistry.register('field_steer', SteerField);
 const steer = name => ({ type: 'field_steer', name, value: 30, min: -100, max: 100, precision: 1 });
 
 // ---- 馬達連接埠：主機圖點選；「多個」可以複選，「所有」一次選六個（照官方）----
+// 目前插著馬達的連接埠（連線時才知道），選擇器上會加一個小馬達圖示
+const motorPorts = () => (typeof connected !== 'undefined' && connected && typeof portSeen !== 'undefined') ? Object.keys(portSeen).filter(k => portSeen[k].d.icon === 'motor').map(k => 'ABCDEF'[k]) : [];
+const motorMark = (x, y, col) => `<g transform="translate(${x} ${y})" pointer-events="none"><circle r="9" fill="#fff" stroke="#111" stroke-width="1.5"/>${[[0, -4.2], [0, 4.2], [-4.2, 0], [4.2, 0]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="2" fill="${col}"/>`).join('')}</g>`;
+const motorTip = () => motorPorts().length ? `<div class="pairtip">有 <svg width="14" height="14" viewBox="-10 -10 20 20" style="vertical-align:-2px">${motorMark(0, 0, '#888').replace(/<g[^>]*>|<\/g>/g, '')}</svg> 的連接埠插著馬達</div>` : '';
 const hubSvg = (sel, col) => {
   const dk = darker(col, 0.7);
   const port = (p, x, y) => { const on = sel.includes(p); return `<g class="pp" data-p="${p}"><rect x="${x}" y="${y}" width="34" height="46" rx="5" fill="${on ? '#111' : 'none'}" stroke="${on ? '#111' : dk}" stroke-width="2"/><text x="${x + 17}" y="${y + 29}" text-anchor="middle" font-size="17" font-weight="700" fill="${on ? col : dk}">${p}</text></g>`; };
   return `<svg viewBox="0 0 160 238" width="160" height="238"><rect x="1.2" y="1.2" width="157.6" height="235.6" rx="14" fill="none" stroke="#111" stroke-width="2.4"/>`
     + port('A', 0, 28) + port('C', 0, 84) + port('E', 0, 140) + port('B', 126, 28) + port('D', 126, 84) + port('F', 126, 140)
+    + motorPorts().map(p => { const i = 'ACEBDF'.indexOf(p); return motorMark(i < 3 ? 50 : 110, [51, 107, 163][i % 3], col); }).join('')
     + `<circle cx="80" cy="200" r="19" fill="none" stroke="#111" stroke-width="2.4"/><circle cx="80" cy="200" r="14" fill="none" stroke="${dk}" stroke-width="2"/></svg>`;
 };
 class PortPickField extends PickField {
@@ -1436,7 +1444,7 @@ class PortPickField extends PickField {
     if (this.multi == null) this.multi = this.getValue().includes('+');
     const draw = () => {
       const sel = this.getValue().split('+'), all = sel.length === 6;
-      panel.innerHTML = hubSvg(sel, col) + (this.multiOk ? `<div class="portbtns"><button class="pb${this.multi && !all ? ' on' : ''}" data-b="multi">多個</button><button class="pb${all ? ' on' : ''}" data-b="all">所有</button></div>` : '');
+      panel.innerHTML = hubSvg(sel, col) + motorTip() + (this.multiOk ? `<div class="portbtns"><button class="pb${this.multi && !all ? ' on' : ''}" data-b="multi">多個</button><button class="pb${all ? ' on' : ''}" data-b="all">所有</button></div>` : '');
       panel.querySelectorAll('.pp').forEach(g => g.onclick = () => {
         const p = g.dataset.p;
         if (!this.multi) { this.choose(p); return; }
@@ -1621,6 +1629,7 @@ F['sen_reset_timer'] = () => `_t0[0] = time.ticks_ms()\n`;
 // AI
 F['ai_is'] = b => [`(_ai == "${b.getFieldValue('CLS')}")`, O.RELATIONAL];
 
+let autoPair = ['A', 'B'];
 function generatePython(ws) {
   need = new Set(['runloop']);
   G.init(ws);
@@ -1664,7 +1673,7 @@ function generatePython(ws) {
   head += `\n# 「停止」積木用\nclass _StopStack(Exception):\n    pass\n_runs = {}\ndef _stop_tasks(names):\n    for n in names:\n        _runs[n] = _runs.get(n, 0) + 1\ndef _chk(me, tok):\n    if _runs.get(me) != tok:\n        raise _StopStack\n`;
   head += `\n_t0 = [time.ticks_ms()]\n_spd = {}\n_mvspd = [50]\ndef _v(p, sign):\n    return int(_spd.get(p, 75) * 10 * sign)\ndef _mv(sign):\n    return int(_mvspd[0] * 10 * sign)\n`;
   if (need.has('distance_sensor')) head += `def _cm(p):\n    d = distance_sensor.distance(p)\n    return 999 if d < 0 else d / 10\n`;
-  if (need.has('motor_pair')) head += `def _pair(l, r):\n    try:\n        motor_pair.unpair(motor_pair.PAIR_1)\n    except Exception:\n        pass\n    motor_pair.pair(motor_pair.PAIR_1, l, r)\n_pair(port.A, port.B)\n`;
+  if (need.has('motor_pair')) head += `def _pair(l, r):\n    try:\n        motor_pair.unpair(motor_pair.PAIR_1)\n    except Exception:\n        pass\n    motor_pair.pair(motor_pair.PAIR_1, l, r)\n_pair(port.${autoPair[0]}, port.${autoPair[1]})\n`;
   // 跟 SPIKE 官方一樣：積木跑完程式不會自己結束，要按停止才結束
   const keep = `async def _keep_running():\n    while True:\n        await runloop.sleep_ms(1000)\n\n`;
   const tail = tasks.length ? keep + `_ALL = ${JSON.stringify(tasks)}\n` + `runloop.run(${tasks.map(t => t + '()').join(', ')}, _keep_running())\n` : '# 沒有任何「當…」開頭的積木，程式不會做事\n';
@@ -1759,6 +1768,10 @@ function setDeleteZone(on) {
   }
 }
 document.querySelectorAll('.viewbar button').forEach(b => b.addEventListener('click', e => { if (e.detail) b.blur(); }));
+// 下拉選單和選擇器面板跟著積木區的縮放一起變大變小（積木字 16px、選單原本 13px，所以多乘 1.2）
+const syncMenuZoom = () => { document.documentElement.style.setProperty('--menu-zoom', (ws.scale * 1.2).toFixed(3)); document.documentElement.style.setProperty('--pick-zoom', ws.scale.toFixed(3)); };
+ws.addChangeListener(e => { if (e.type === Blockly.Events.VIEWPORT_CHANGE) syncMenuZoom(); });
+syncMenuZoom();
 $('vIn').onclick = () => ws.zoomCenter(1);
 $('vOut').onclick = () => ws.zoomCenter(-1);
 $('vFit').onclick = () => { if (ws.getTopBlocks(false).length) ws.zoomToFit(); else { ws.setScale(1.0); ws.scrollCenter(); } };
@@ -1791,8 +1804,21 @@ $('btnDrawer').onclick = () => { const d = $('drawer'); d.hidden = !d.hidden; $(
 
 // ---------- 上傳並執行 ----------
 $('btnRun').onclick = () => runProgram(true);
+// 用了移動積木卻沒放「將移動馬達設為」：主機上剛好插兩顆馬達就自動用那兩顆
+function pickAutoPair() {
+  const all = ws.getAllBlocks(false).filter(b => b.isEnabled());
+  const usesMove = all.some(b => b.type.startsWith('mv_') && b.type !== 'mv_pair' && b.type !== 'mv_speed');
+  if (!usesMove || all.some(b => b.type === 'mv_pair') || !connected) return '';
+  const m = motorPorts().sort();
+  if (m.length === 2) { autoPair = m; return m.join('+') === 'A+B' ? '' : `移動馬達自動使用 ${m.join('+')}`; }
+  if (!(m.includes('A') && m.includes('B'))) return `移動積木預設用 A+B 的馬達，但主機上的馬達插在 ${m.join('、') || '（沒有馬達）'}。請先放「將移動馬達設為」選好連接埠`;
+  return '';
+}
 async function runProgram(andRun) {
+  const pairNote = pickAutoPair();
   const { code, count } = generatePython(ws);
+  autoPair = ['A', 'B'];
+  if (pairNote) log(pairNote);
   if (!count) { toast('先放一個「當…」開頭的積木（例如事件裡的「當程式啟動時」），程式才知道什麼時候開始'); return; }
   if (!connected) { openHub(); return; }
   if (busy) return;
@@ -1803,7 +1829,7 @@ async function runProgram(andRun) {
     await uploadAndRun(slot, code, andRun);
     if (slotFilled) { slotFilled.add(slot); renderSlotInfo(); }
     log(andRun ? '✅ 已存到格子 ' + slot + '，開始執行' : '✅ 已存到格子 ' + slot + '（在主機上選這格、按中間鍵就會執行）');
-    toast(andRun ? `已存到格子 ${slot}，開始執行` : `已存到格子 ${slot}，在主機上選這格、按中間鍵就會執行`);
+    toast((andRun ? `已存到格子 ${slot}，開始執行` : `已存到格子 ${slot}，在主機上選這格、按中間鍵就會執行`) + (pairNote ? `。${pairNote}` : ''));
     // 程式剛啟動，把 AI 目前看到的結果補傳一次
     setTimeout(() => { if (lastFired) sendTunnel(lastFired); }, 1200);
   } catch (e) { log('⚠ 上傳失敗：' + e.message); toast('存到主機失敗：' + e.message + '。打開「AI 模組」→「紀錄」可以看詳細訊息'); }
