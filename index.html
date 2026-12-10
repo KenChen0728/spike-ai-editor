@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1930">
+<meta name="app-version" content="2026.12.10-1935">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -133,9 +133,6 @@
   .wires circle { fill: #9aa0ad; }
   .wires { z-index: 2; }
   #hubDone .donebtns { margin-top: 14px; }
-  .probe { text-align: center; margin-top: 4px; }
-  .probebtn { font-size: 13px; border: 1.5px solid var(--line); background: #fff; color: var(--ink-2); border-radius: 999px; padding: 7px 16px; font-weight: 600; cursor: pointer; }
-  .probebtn:hover { background: #f4f5f7; } .probebtn:disabled { opacity: .5; cursor: default; }
   .bighub .pl.on { fill: #2f7de1; }
   .modal .sheet:focus { outline: none; }
   .donebtns .solid { background: var(--ink); color: #fff; }
@@ -187,6 +184,14 @@
   .hubpic::after { content: ""; position: absolute; bottom: 10px; left: 50%; width: 20px; height: 20px; margin-left: -13px; border-radius: 50%; border: 3px solid #7d828c; }
   .hubpic .mx { position: absolute; left: 0; right: 0; top: 26px; display: flex; justify-content: center; }
   .hubpic .mx svg { height: 62px; width: auto; }
+  .slotstate { margin-top: 8px; font-size: 13px; color: var(--ink-3); min-height: 18px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .slotstate .dot { width: 8px; height: 8px; border-radius: 50%; background: #c7cbd3; }
+  .slotstate.full { color: var(--ink); } .slotstate.full .dot { background: #22b35e; }
+  .slotstrip { display: grid; grid-template-columns: repeat(10, 22px); gap: 4px; justify-content: center; margin-top: 10px; }
+  .slotstrip button { height: 22px; padding: 0; border-radius: 6px; border: 1.5px solid #dfe2e8; background: #fff; color: #9aa0ad; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .slotstrip button.full { background: #7d828c; border-color: #7d828c; color: #fff; }
+  .slotstrip button.cur { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #3b8ff5; }
+  .slotstrip button:focus:not(:focus-visible) { outline: none; }
   .slotcard .clearslot { margin-top: 12px; background: none; border: none; color: #c62828; font-size: 13.5px; font-weight: 500; padding: 6px 12px; border-radius: 999px; }
   .slotcard .clearslot:hover:not(:disabled) { background: #fdecec; }
   .slotcard .clearslot:disabled { color: var(--ink-3); }
@@ -379,7 +384,6 @@
             </svg>
             <div class="col right"><div class="port" data-p="1"></div><div class="port" data-p="3"></div><div class="port" data-p="5"></div></div>
           </div>
-          <div class="probe"><button class="probebtn" id="btnProbe">查哪幾格有程式（測試中，會借用第 19 格）</button></div>
           <div class="donebtns"><button class="solid" id="hubOk">完成</button></div>
         </div>
       </div>
@@ -400,6 +404,8 @@
           <button class="dl" id="btnDownload" title="只存進主機，先不執行" aria-label="只存進主機"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
         </div>
       </div>
+      <div class="slotstate" id="slotState"></div>
+      <div class="slotstrip" id="slotStrip" aria-label="所有格子"></div>
       <button class="clearslot" id="btnClearSlot" disabled>清空這格程式</button>
     </div>
 
@@ -505,6 +511,7 @@ function digitSvg(n, color) {
   return `<svg class="digits" viewBox="0 0 ${w} ${5 * cell}">${r}</svg>`;
 }
 function renderSlot(dir) {
+  renderSlotInfo();
   $('slotMini').innerHTML = digitSvg(currentSlot, '#8a8f99');
   const box = $('slotBig'), html = digitSvg(currentSlot, '#7d828c');
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -515,14 +522,64 @@ function renderSlot(dir) {
     box.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 160, easing: 'ease-out' });
   };
 }
-function moveSlot(dir) { currentSlot = (currentSlot + dir + 20) % 20; renderSlot(dir); }
+const SLOTS = 19; // 0～18 給學生用；第 19 格留給編輯器查格子
+function moveSlot(dir) { currentSlot = (currentSlot + dir + SLOTS) % SLOTS; renderSlot(dir); }
+// ---------- 哪幾格有程式：上傳一個小程式到第 19 格，讓主機列出 /flash/program 底下有檔案的資料夾 ----------
+let slotFilled = null, scanning = false, scanResolve = null;
+const SCAN_PY = `try:
+    import os
+except ImportError:
+    import uos as os
+s = []
+try:
+    for n in os.listdir('/flash/program'):
+        if n == '19':
+            continue
+        try:
+            if len(os.listdir('/flash/program/' + n)) > 0:
+                s.append(str(int(n)))
+        except Exception:
+            pass
+    print('SLOTS ' + ','.join(s))
+except Exception as e:
+    print('SLOTS-ERR ' + str(e))
+`;
+function renderSlotInfo() {
+  const st = $('slotState');
+  let txt, full = false;
+  if (!connected) txt = '連線後會顯示哪幾格有程式';
+  else if (scanning) txt = '正在查哪幾格有程式…';
+  else if (!slotFilled) txt = '還不知道這格有沒有程式';
+  else { full = slotFilled.has(currentSlot); txt = full ? '這格有程式' : '這格是空的'; }
+  st.className = 'slotstate' + (full ? ' full' : '');
+  st.innerHTML = `<span class="dot"></span>${txt}`;
+  $('slotStrip').innerHTML = Array.from({ length: SLOTS }, (_, k) =>
+    `<button data-k="${k}" class="${slotFilled && slotFilled.has(k) ? 'full' : ''}${k === currentSlot ? ' cur' : ''}" aria-label="格子 ${k}">${k}</button>`).join('');
+}
+$('slotStrip').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = +b.dataset.k; const dir = k > currentSlot ? 1 : k < currentSlot ? -1 : 0; currentSlot = k; renderSlot(dir); };
+async function scanSlots() {
+  if (!connected || busy || scanning) return;
+  scanning = true; busy = true; renderSlotInfo();
+  try {
+    const got = new Promise(res => { scanResolve = res; setTimeout(() => res(null), 6000); });
+    await uploadAndRun(19, SCAN_PY, true);
+    const line = await got;
+    try { await send([0x1E, 0x01, 19]); await waitFor(0x1F, 1500); } catch (_) {}
+    try { await send([0x46, 19]); await waitFor(0x47, 2000); } catch (_) {}
+    if (line && line.startsWith('SLOTS ')) {
+      slotFilled = new Set(line.slice(6).split(',').filter(x => x !== '').map(Number));
+      log('有程式的格子：' + ([...slotFilled].sort((a, b) => a - b).join('、') || '（全部是空的）'));
+    } else log('⚠ 查格子沒有結果：' + (line || '主機沒有回應'));
+  } catch (e) { log('⚠ 查格子失敗：' + e.message); }
+  scanResolve = null; scanning = false; busy = false; renderSlotInfo();
+}
 function closeSlotCard() { $('slotCard').hidden = true; $('slotBtn').setAttribute('aria-expanded', 'false'); }
-$('slotBtn').onclick = e => { e.stopPropagation(); if (e.detail) $('slotBtn').blur(); const open = $('slotCard').hidden; $('slotCard').hidden = !open; $('slotBtn').setAttribute('aria-expanded', String(open)); };
+$('slotBtn').onclick = e => { e.stopPropagation(); if (e.detail) $('slotBtn').blur(); const open = $('slotCard').hidden; $('slotCard').hidden = !open; $('slotBtn').setAttribute('aria-expanded', String(open)); if (open) { renderSlotInfo(); if (connected && !slotFilled) scanSlots(); } };
 $('slotPrev').onclick = () => moveSlot(-1);
 $('slotNext').onclick = () => moveSlot(1);
 $('slotCard').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') moveSlot(-1); if (e.key === 'ArrowRight') moveSlot(1); if (e.key === 'Escape') closeSlotCard(); });
 document.addEventListener('click', e => { if (!$('slotCard').hidden && !$('slotCard').contains(e.target) && !$('slotBtn').contains(e.target)) closeSlotCard(); });
-renderSlot(0);
+setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 
 // =====================================================================
 // 版本與更新提示：每次改版都要改 meta app-version，並在 CHANGELOG 最前面加一筆
@@ -530,6 +587,7 @@ renderSlot(0);
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1935', '格子卡片顯示哪幾格有程式（借用第 19 格查詢，可選格子改成 0～18）'],
   ['2026.12.10-1930', '主機狀態加測試按鈕：上傳小程式到第 19 格，讓主機列出儲存的資料夾'],
   ['2026.12.10-1925', '主機狀態：修正顏色感測器資料長度（10 bytes），電量和 C～F 裝置恢復正常；角度改成度、壓力改成牛頓、馬達 0～359°'],
   ['2026.12.10-1915', '主機狀態：各連接埠資料累積顯示；原始資料寫進紀錄；拿掉查格子測試（主機不會透露）'],
@@ -624,7 +682,7 @@ function handle(m) {
       const t = new TextDecoder().decode(Uint8Array.from(m.slice(1, end)));
       consoleLine += t;
       const lines = consoleLine.split('\n'); consoleLine = lines.pop();
-      lines.forEach(l => { if (l.trim()) log('主機訊息：' + l); });
+      lines.forEach(l => { if (!l.trim()) return; if (scanResolve && l.startsWith('SLOTS')) { scanResolve(l.trim()); return; } log('主機訊息：' + l); });
       break;
     }
   }
@@ -647,7 +705,8 @@ function setConn(on, name) {
   $('btnClearSlot').disabled = !on;
   $('btnClearSlot').title = on ? '' : '先連線主機才能清空';
   if (on) $('hubName').textContent = name;
-  else { watching = false; closeHub(); }
+  else { watching = false; closeHub(); slotFilled = null; }
+  renderSlotInfo();
 }
 function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); if (connected) watchHub(true); }
 function closeHub() { $('hubModal').hidden = true; watchHub(false); wireSig = null; rawLogged = 0; badLogged = false; }
@@ -1209,6 +1268,7 @@ async function runProgram(andRun) {
   try {
     log(`存到格子 ${slot}…（${new TextEncoder().encode(code).length} bytes）`);
     await uploadAndRun(slot, code, andRun);
+    if (slotFilled) { slotFilled.add(slot); renderSlotInfo(); }
     log(andRun ? '✅ 已存到格子 ' + slot + '，開始執行' : '✅ 已存到格子 ' + slot + '（在主機上選這格、按中間鍵就會執行）');
     toast(andRun ? `已存到格子 ${slot}，開始執行` : `已存到格子 ${slot}，在主機上選這格、按中間鍵就會執行`);
     // 程式剛啟動，把 AI 目前看到的結果補傳一次
@@ -1218,7 +1278,7 @@ async function runProgram(andRun) {
 }
 $('btnStop').onclick = async () => { try { await send([0x1E, 0x01, currentSlot]); } catch (e) { log('⚠ ' + e.message); } };
 $('btnDownload').onclick = () => { closeSlotCard(); runProgram(false); };
-// 清空選到的那一格（主機沒辦法告訴我們哪幾格有程式，所以直接清，不管原本有沒有）
+// 清空選到的那一格
 $('btnClearSlot').onclick = async () => {
   if (!connected || busy) return;
   const slot = currentSlot;
@@ -1229,57 +1289,10 @@ $('btnClearSlot').onclick = async () => {
     await send([0x46, slot]);
     const r = await waitFor(0x47, 2000);
     toast(r[1] === 0 ? `格子 ${slot} 已清空` : `格子 ${slot} 原本就是空的`);
+    if (slotFilled) { slotFilled.delete(slot); renderSlotInfo(); }
     log(r[1] === 0 ? `已清空格子 ${slot}` : `格子 ${slot} 原本就是空的`);
   } catch (e) { toast('清空失敗：' + e.message); }
   busy = false;
-};
-
-// 實驗：上傳一個小程式到第 19 格，讓主機自己列出儲存空間裡的資料夾和檔案，印回網頁的紀錄區
-const PROBE_PY = `try:
-    import os
-except ImportError:
-    import uos as os
-count = [0]
-def walk(p, d):
-    try:
-        names = os.listdir(p)
-    except Exception as e:
-        print('LS-ERR', p, e)
-        return
-    print('LS-DIR', p, names)
-    if d >= 3:
-        return
-    for n in names:
-        if count[0] > 120:
-            return
-        count[0] += 1
-        q = (p if p.endswith('/') else p + '/') + n
-        try:
-            os.listdir(q)
-            walk(q, d + 1)
-        except Exception:
-            pass
-try:
-    print('LS-CWD', os.getcwd())
-except Exception as e:
-    print('LS-CWD-ERR', e)
-walk('/', 0)
-print('LS-DONE')
-`;
-$('btnProbe').onclick = async () => {
-  if (!connected || busy) return;
-  if (!confirm('會把一個小程式下載到第 19 格並執行，查完再清空第 19 格。第 19 格原本的程式會被刪掉，要繼續嗎？')) return;
-  busy = true; $('btnProbe').disabled = true;
-  log('查格子：上傳列檔案的小程式到第 19 格……');
-  try {
-    await uploadAndRun(19, PROBE_PY, true);
-    await new Promise(r => setTimeout(r, 4000));
-    try { await send([0x1E, 0x01, 19]); await waitFor(0x1F, 1500); } catch (_) {}
-    try { await send([0x46, 19]); await waitFor(0x47, 2000); } catch (_) {}
-    log('查格子：完成，第 19 格已清空。上面「主機訊息：LS-」開頭的就是結果');
-    toast('查完了，結果在「AI 模組」的紀錄區');
-  } catch (e) { log('查格子失敗：' + e.message); toast('查格子失敗：' + e.message); }
-  busy = false; $('btnProbe').disabled = false;
 };
 
 // =====================================================================
