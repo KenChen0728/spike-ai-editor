@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.75">
+<meta name="app-version" content="2026.12.10.76">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -855,6 +855,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.76', '電腦說話：聲音只留女生、男生，另外選倍速（0.5～2 倍）'],
   ['2026.12.10.75', '聲音分類加小標題：主機發出聲音、電腦發出聲音'],
   ['2026.12.10.74', '電腦說話可以選女生、男生、小朋友、機器人、慢慢說；優先用比較自然的台灣中文語音；換聲音會先試聽'],
   ['2026.12.10.73', '旋律：可以從我的旋律刪掉；複製分享碼、匯入分享碼；按鈕文字不再擠到下一行'],
@@ -1236,7 +1237,7 @@ async function uploadAndRun(slot, text, andRun = true) {
   await waitFor(0x1F);
 }
 // 電腦說話：挑台灣中文的語音（Google 國語、微軟雅婷／曉臻等聲音比較自然），再依「女生／男生／小朋友／機器人／慢慢說」調音高和速度
-const VOICE_STYLE = { f: { g: 'f', pitch: 1.05, rate: 1 }, m: { g: 'm', pitch: 0.9, rate: 1 }, kid: { g: 'f', pitch: 1.7, rate: 1.08 }, robot: { g: 'm', pitch: 0.2, rate: 0.85 }, slow: { g: 'f', pitch: 1, rate: 0.7 } };
+const VOICE_STYLE = { f: { g: 'f', pitch: 1.05, rate: 1 }, m: { g: 'm', pitch: 0.9, rate: 1 }, kid: { g: 'f', pitch: 1.05, rate: 1 }, robot: { g: 'm', pitch: 0.9, rate: 1 }, slow: { g: 'f', pitch: 1.05, rate: 0.7 } };
 const MALE = /zhiwei|yunjhe|yunxi|yunyang|kangkang|male|男/i, FEMALE = /hanhan|yating|hsiaochen|hsiaoyu|xiaoxiao|huihui|google|female|女/i;
 function pickVoice(g) {
   const vs = speechSynthesis.getVoices();
@@ -1246,12 +1247,14 @@ function pickVoice(g) {
   return pool.find(v => /natural|online|google/i.test(v.name) && want.test(v.name)) || pool.find(v => want.test(v.name)) || pool.find(v => /natural|online|google/i.test(v.name)) || pool[0] || null;
 }
 function say(raw, ack = true) {
-  const m = /^(f|m|kid|robot|slow):/.exec(raw), style = VOICE_STYLE[m ? m[1] : 'f'], text = m ? raw.slice(m[0].length) : raw;
+  // 格式「聲音:倍速:文字」（舊版沒有倍速）
+  const m = /^(f|m|kid|robot|slow):(?:([\d.]+):)?/.exec(raw), style = VOICE_STYLE[m ? m[1] : 'f'], text = m ? raw.slice(m[0].length) : raw;
+  const speed = m && m[2] ? Math.max(0.3, Math.min(3, +m[2])) : 1;
   if (ack) log('電腦說：' + text);
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'zh-TW'; u.pitch = style.pitch; u.rate = style.rate;
+    u.lang = 'zh-TW'; u.pitch = style.pitch; u.rate = style.rate * speed;
     const v = pickVoice(style.g); if (v) u.voice = v;
     if (ack) u.onend = u.onerror = () => sendTunnel('@SAID');
     speechSynthesis.speak(u);
@@ -1973,8 +1976,8 @@ Blockly.common.defineBlocksWithJsonArray([
   stmt({ type: 'snd_vol_set', message0: '將音量設為 %1 %%', args0: [num('V')] }, C.sound),
   stmt({ type: 'snd_vol_change', message0: '將音量改變 %1', args0: [num('V')] }, C.sound),
   rep({ type: 'snd_vol', message0: '音量' }, C.sound),
-  stmt({ type: 'snd_say', message0: '電腦用 %1 的聲音說 %2', args0: [dd('VO', [['女生', 'f'], ['男生', 'm'], ['小朋友', 'kid'], ['機器人', 'robot'], ['慢慢說', 'slow']]), any('T')] }, C.sound),
-  stmt({ type: 'snd_say_wait', message0: '電腦用 %1 的聲音說 %2 直到說完', args0: [dd('VO', [['女生', 'f'], ['男生', 'm'], ['小朋友', 'kid'], ['機器人', 'robot'], ['慢慢說', 'slow']]), any('T')] }, C.sound),
+  stmt({ type: 'snd_say', message0: '電腦用 %1 的聲音、%2 速說 %3', args0: [dd('VO', [['女生', 'f'], ['男生', 'm']]), dd('SP', [['1 倍', '1'], ['0.5 倍', '0.5'], ['0.75 倍', '0.75'], ['1.25 倍', '1.25'], ['1.5 倍', '1.5'], ['2 倍', '2']]), any('T')] }, C.sound),
+  stmt({ type: 'snd_say_wait', message0: '電腦用 %1 的聲音、%2 速說 %3 直到說完', args0: [dd('VO', [['女生', 'f'], ['男生', 'm']]), dd('SP', [['1 倍', '1'], ['0.5 倍', '0.5'], ['0.75 倍', '0.75'], ['1.25 倍', '1.25'], ['1.5 倍', '1.5'], ['2 倍', '2']]), any('T')] }, C.sound),
   // ---- 事件 ----
   hat({ type: 'evt_start', message0: '當程式啟動時' }, C.event),
   hat({ type: 'evt_button', message0: '當 %1 按鈕被按下', args0: [dd('B', [['左', 'LEFT'], ['右', 'RIGHT']])] }, C.event),
@@ -2096,8 +2099,8 @@ F['snd_vol_set'] = b => { need.add('snd'); return `_vol[0] = max(0, min(100, int
 F['snd_vol_change'] = b => { need.add('snd'); return `_vol[0] = max(0, min(100, _vol[0] + int(${V(b, 'V', '-10')})))\n`; };
 F['snd_vol'] = () => { need.add('snd'); return ['_vol[0]', O.MEMBER]; };
 // 電腦說話：主機印出「@SAY:文字」，網頁收到就用電腦喇叭唸出來；「直到說完」要等網頁唸完回傳 @SAID
-F['snd_say'] = b => `print('@SAY:${b.getFieldValue('VO') || 'f'}:' + str(${V(b, 'T', "''")}))\n`;
-F['snd_say_wait'] = b => { need.add('runloop'); return `_said[0] = False\nprint('@SAY:${b.getFieldValue('VO') || 'f'}:' + str(${V(b, 'T', "''")}))\n_t1 = time.ticks_ms()\nwhile not _said[0] and time.ticks_diff(time.ticks_ms(), _t1) < 20000:\n    await runloop.sleep_ms(50)\n`; };
+F['snd_say'] = b => `print('@SAY:${b.getFieldValue('VO') || 'f'}:${b.getFieldValue('SP') || '1'}:' + str(${V(b, 'T', "''")}))\n`;
+F['snd_say_wait'] = b => { need.add('runloop'); return `_said[0] = False\nprint('@SAY:${b.getFieldValue('VO') || 'f'}:${b.getFieldValue('SP') || '1'}:' + str(${V(b, 'T', "''")}))\n_t1 = time.ticks_ms()\nwhile not _said[0] and time.ticks_diff(time.ticks_ms(), _t1) < 20000:\n    await runloop.sleep_ms(50)\n`; };
 // 控制
 // 「停止」積木用：每段程式堆疊執行時拿一個號碼，被停止時號碼會變，迴圈和等待時檢查到就結束這段
 let curTask = '';
@@ -2289,10 +2292,10 @@ document.querySelectorAll('.viewbar button').forEach(b => b.addEventListener('cl
 const syncMenuZoom = () => { document.documentElement.style.setProperty('--menu-zoom', (ws.scale * 1.2).toFixed(3)); document.documentElement.style.setProperty('--pick-zoom', ws.scale.toFixed(3)); };
 ws.addChangeListener(e => { if (e.type === Blockly.Events.VIEWPORT_CHANGE) syncMenuZoom(); });
 ws.addChangeListener(e => {
-  if (e.type === Blockly.Events.BLOCK_CHANGE && e.name === 'VO') {
+  if (e.type === Blockly.Events.BLOCK_CHANGE && (e.name === 'VO' || e.name === 'SP')) {
     const b = ws.getBlockById(e.blockId), t = b && b.getInputTargetBlock('T');
     const text = t && t.type === 'txt' ? t.getFieldValue('TEXT') : '你好';
-    say(`${e.newValue}:${text || '你好'}`, false);
+    if (b) say(`${b.getFieldValue('VO') || 'f'}:${b.getFieldValue('SP') || '1'}:${text || '你好'}`, false);
   }
 });
 ws.addChangeListener(e => {
@@ -2645,6 +2648,10 @@ function migrate(json) {
     if (o.type === 'snd_song' && o.fields && o.fields.SONG && typeof SONGS !== 'undefined' && SONGS[o.fields.SONG]) {
       const t = { star: '小星星', tiger: '兩隻老虎', bee: '小蜜蜂', bday: '生日快樂' }[o.fields.SONG];
       o.type = 'snd_melody'; o.fields = { MEL: melodyStr(t, SONGS[o.fields.SONG]) };
+    }
+    if ((o.type === 'snd_say' || o.type === 'snd_say_wait') && o.fields && ['kid', 'robot', 'slow'].includes(o.fields.VO)) {
+      if (o.fields.VO === 'slow') o.fields.SP = '0.75';
+      o.fields.VO = o.fields.VO === 'robot' ? 'm' : 'f';
     }
     if (o.type === 'mv_pair' && o.fields && 'L' in o.fields) { o.fields = { PAIR: `${o.fields.L}+${o.fields.R}` }; }
     if ((o.type === 'mv_for' || o.type === 'mv_start') && o.fields && (o.fields.DIR === 'L' || o.fields.DIR === 'R')) {
