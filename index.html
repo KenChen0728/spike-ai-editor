@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.54">
+<meta name="app-version" content="2026.12.10.55">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -385,6 +385,8 @@
   .xypanel .cbtn { position: absolute; left: 110px; top: 317px; width: 80px; height: 80px; border-radius: 50%; box-sizing: border-box; background: #691ff0; border: 3px solid rgba(255,255,255,.9); box-shadow: inset 0 0 0 6px #691ff0, inset 0 0 0 8px rgba(255,255,255,.35); }
   .xypanel .cell { width: 36px; height: 36px; border-radius: 8px !important; background: #571cc1 !important; color: rgba(255,255,255,.55); font-size: 11px; font-weight: 700; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.12); }
   .xypanel .cell:hover { box-shadow: inset 0 0 0 2px rgba(255,255,255,.6); }
+  .xypanel .cell span { opacity: 0; transition: opacity .12s; }
+  .xypanel .cell:hover span, .xypanel .cell:focus-visible span { opacity: 1; }
   .xypanel .cell.on { background: #fff !important; color: #691ff0; }
   .xynote { color: #fff; font-size: 12px; opacity: .8; margin-top: 10px; text-align: center; max-width: 224px; }
   .steerpanel { display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px 12px; color: #fff; }
@@ -807,6 +809,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.55', '點陣位置的座標數字改成滑鼠移上去才顯示'],
   ['2026.12.10.54', '選擇器面板不會再出現捲動軸'],
   ['2026.12.10.53', '點陣位置選擇器照實際主機比例重畫'],
   ['2026.12.10.52', '點陣位置選擇器加上藍牙鍵、左右鍵和 A～F 字母'],
