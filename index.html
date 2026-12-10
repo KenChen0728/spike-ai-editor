@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.60">
+<meta name="app-version" content="2026.12.10.61">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -627,7 +627,10 @@
 const $ = id => document.getElementById(id);
 let toastTimer = null;
 // 確認視窗：askConfirm({ title, body, ok, danger }) → true / false
+// 打開任何視窗、卡片前，先把積木上開著的選單、鋼琴、輸入框收起來（不然會蓋在視窗上面）
+function closeBlocklyPopups() { try { Blockly.hideChaff(); Blockly.DropDownDiv.hideWithoutAnimation(); Blockly.WidgetDiv.hide(); } catch (_) {} }
 function askConfirm({ title, body = '', ok = '確定', danger = true }) {
+  closeBlocklyPopups();
   return new Promise(res => {
     const box = $('cfm'), yes = $('cfmYes'), no = $('cfmNo');
     $('cfmTitle').textContent = title; $('cfmBody').textContent = body; $('cfmBody').hidden = !body;
@@ -806,7 +809,7 @@ async function scanSlots() {
   scanResolve = null; scanning = false; busy = false; renderSlotInfo();
 }
 function closeSlotCard() { $('slotCard').hidden = true; $('slotBtn').setAttribute('aria-expanded', 'false'); }
-$('slotBtn').onclick = e => { e.stopPropagation(); if (e.detail) $('slotBtn').blur(); const open = $('slotCard').hidden; $('slotCard').hidden = !open; $('slotBtn').setAttribute('aria-expanded', String(open)); if (open) renderSlotInfo(); };
+$('slotBtn').onclick = e => { e.stopPropagation(); closeBlocklyPopups(); if (e.detail) $('slotBtn').blur(); const open = $('slotCard').hidden; $('slotCard').hidden = !open; $('slotBtn').setAttribute('aria-expanded', String(open)); if (open) renderSlotInfo(); };
 $('slotPrev').onclick = () => moveSlot(-1);
 $('slotNext').onclick = () => moveSlot(1);
 $('slotCard').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') moveSlot(-1); if (e.key === 'ArrowRight') moveSlot(1); if (e.key === 'Escape') closeSlotCard(); });
@@ -820,6 +823,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.61', '打開連線視窗等畫面時，先收起積木上開著的選單（不會再蓋在視窗上）'],
   ['2026.12.10.60', '鋼琴：按下琴鍵馬上變黃色、數字馬上更新；試聽改 0.5 秒'],
   ['2026.12.10.59', '鋼琴試聽聲音改成跟主機比較像的清亮音色'],
   ['2026.12.10.57', '鋼琴鍵盤試聽：按下就響，修正沒有聲音的問題'],
@@ -977,7 +981,7 @@ function setConn(on, name) {
   $('portStrip').hidden = !on;
   renderSlotInfo();
 }
-function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); wireSig = null; renderSlotInfo(); }
+function openHub() { closeBlocklyPopups(); $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); wireSig = null; renderSlotInfo(); }
 function closeHub() { $('hubModal').hidden = true; stopRename(false); if (!clearing) { clearMode = false; picked.clear(); } }
 // ---------- 主機狀態：請主機定時回報電量、角度、各連接埠的裝置和數值（官方 DeviceNotification）----------
 let watching = false;
@@ -2077,8 +2081,8 @@ ws.addChangeListener(e => {
   updateCode();
   try { localStorage.setItem('spikeAiEditor', JSON.stringify({ ws: Blockly.serialization.workspaces.save(ws), classes: classes.map(c => ({ id: c.id, name: c.name })), nextId })); } catch (_) {}
 });
-$('btnCode').onclick = () => { $('codeCard').hidden = !$('codeCard').hidden; $('btnCode').classList.toggle('on', !$('codeCard').hidden); updateCode(); };
-$('btnDrawer').onclick = () => { const d = $('drawer'); d.hidden = !d.hidden; $('btnDrawer').classList.toggle('on', !d.hidden); setTimeout(() => Blockly.svgResize(ws), 0); };
+$('btnCode').onclick = () => { closeBlocklyPopups(); $('codeCard').hidden = !$('codeCard').hidden; $('btnCode').classList.toggle('on', !$('codeCard').hidden); updateCode(); };
+$('btnDrawer').onclick = () => { closeBlocklyPopups(); const d = $('drawer'); d.hidden = !d.hidden; $('btnDrawer').classList.toggle('on', !d.hidden); setTimeout(() => Blockly.svgResize(ws), 0); };
 
 // ---------- 上傳並執行 ----------
 $('btnRun').onclick = () => runProgram(true);
