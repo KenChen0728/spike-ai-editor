@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.68">
+<meta name="app-version" content="2026.12.10.69">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -404,7 +404,9 @@
   .melname { flex: 1; font: inherit; font-size: 15px; font-weight: 800; padding: 6px 12px; border-radius: 999px; border: none; outline: none; color: #4a1d4a; background: #fff; }
   .melhead .preset { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: none; background: rgba(255,255,255,.18); color: #fff; }
   .melhead .preset option { color: #222; }
-  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; min-height: 40px; max-height: 96px; overflow-y: auto; padding: 6px; border-radius: 10px; background: rgba(0,0,0,.18); }
+  .chips { margin-top: 10px; padding: 8px 0 6px; border-radius: 10px; background: rgba(0,0,0,.18); }
+  .chips .roll { display: block; } .chips .roll .bar { cursor: pointer; } .chips .roll .bar:hover { opacity: .6; }
+  .rollinfo { font-size: 12px; opacity: .8; text-align: center; margin-top: 4px; }
   .chips .empty { font-size: 13px; opacity: .75; padding: 6px; }
   .chips .chip { background: #fff !important; color: #6b2a6b; border-radius: 8px !important; padding: 3px 7px !important; font-size: 12.5px; font-weight: 800; line-height: 1.15; text-align: center; }
   .chips .chip small { display: block; font-size: 9.5px; font-weight: 600; color: #9a6a9a; }
@@ -840,6 +842,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.69', '旋律編輯器：音符改成彩色音條（高低＝音高、長短＝拍數），整段縮放不用捲動'],
   ['2026.12.10.68', '聲音：「播放兒歌」改成「播放旋律」，可以用鋼琴自己排音、也能從兒歌開始改；拿掉音量積木（固定 100%）'],
   ['2026.12.10.67', '音量改回直接照積木上的 %（實測低音量也有聲音，只是主機喇叭本來就小聲）'],
   ['2026.12.10.66', '積木抽屜裡的回報積木（例如「A 位置」）跟上面的積木左邊對齊'],
@@ -1765,6 +1768,7 @@ function playMelody(notes) {
     });
   } catch (_) {}
 }
+const NOTE_COLOR = ['#e53935', '#9e9e9e', '#fb8c00', '#9e9e9e', '#fdd835', '#43a047', '#9e9e9e', '#29b6f6', '#9e9e9e', '#3949ab', '#9e9e9e', '#8e24aa'];
 const PRESETS = [['小星星', 'star'], ['兩隻老虎', 'tiger'], ['小蜜蜂', 'bee'], ['生日快樂', 'bday']];
 class MelodyField extends PickField {
   constructor(value, validator, config) {
@@ -1786,10 +1790,23 @@ class MelodyField extends PickField {
       [3, 4, 5].forEach((o, oi) => {
         const base = (o + 1) * 12, x0 = oi * 7 * W;
         heads += `<span class="octlab" style="left:${x0}px;width:${7 * W}px">${OCT_NAME[o]}</span>`;
-        keys += whites.map((k, i) => `<button class="wk" data-n="${base + k}" style="left:${x0 + i * W}px;width:${W - 2}px"><span>${SOLFA[k]}</span></button>`).join('');
+        keys += whites.map((k, i) => `<button class="wk" data-n="${base + k}" style="left:${x0 + i * W}px;width:${W - 2}px;box-shadow:inset 0 -5px 0 ${NOTE_COLOR[k]}"><span>${SOLFA[k]}</span></button>`).join('');
         keys += blacks.map(([k, i]) => `<button class="bk" data-n="${base + k}" style="left:${x0 + i * W + W - 8}px"></button>`).join('');
       });
-      const chips = notes.length ? notes.map(([n, d], i) => `<button class="chip" data-i="${i}" title="點一下刪掉這個音">${noteName(n)}<small>${d === 0.5 ? '半拍' : d + ' 拍'}</small></button>`).join('') : '<span class="empty">按下面的琴鍵，一個一個把音加進來</span>';
+      // 每個音一條彩色短條：越高的音越上面、拍數越多越長；顏色跟幼兒園的彩虹手搖鈴一樣（Do 紅、Re 橙、Mi 黃…）
+      const RW = 21 * W, RH = 84, beats = notes.reduce((a, [, d]) => a + d, 0);
+      const unit = beats ? Math.min(34, RW / beats) : 34, ps = notes.filter(([n]) => n > 0).map(([n]) => n);
+      const lo = ps.length ? Math.min(...ps) - 1 : 59, hi = ps.length ? Math.max(...ps, lo + 8) + 1 : 72, rowH = (RH - 8) / (hi - lo);
+      let x = 0, bars = '';
+      notes.forEach(([n, d], i) => {
+        const w = Math.max(3, d * unit - 2);
+        if (n > 0) { const y = 4 + (hi - n) * rowH - rowH / 2;
+          bars += `<rect class="bar" data-i="${i}" x="${x + 1}" y="${(y - 5).toFixed(1)}" width="${w.toFixed(1)}" height="10" rx="4" fill="${NOTE_COLOR[((n % 12) + 12) % 12]}"><title>${noteName(n)}（${d === 0.5 ? '半拍' : d + ' 拍'}），點一下刪掉</title></rect>`; }
+        else bars += `<rect class="bar" data-i="${i}" x="${x + 1}" y="${RH / 2 - 1}" width="${w.toFixed(1)}" height="2" fill="rgba(255,255,255,.35)"><title>休止（${d === 0.5 ? '半拍' : d + ' 拍'}），點一下刪掉</title></rect>`;
+        x += d * unit;
+      });
+      const secs = Math.round(beats * BEAT_MS / 100) / 10;
+      const chips = `<svg class="roll" viewBox="0 0 ${RW} ${RH}" width="${RW}" height="${RH}">${bars}</svg><div class="rollinfo">${notes.length ? `${notes.length} 個音，大約 ${secs} 秒。點色條可以刪掉那個音` : '按下面的琴鍵，一個一個把音加進來'}</div>`;
       panel.innerHTML = `<div class="melhead"><input class="melname" value="${name.replace(/"/g, '&quot;')}" maxlength="12" aria-label="旋律名稱"><select class="preset" aria-label="從兒歌開始"><option value="">從兒歌開始…</option>${PRESETS.map(([t, k]) => `<option value="${k}">${t}</option>`).join('')}</select></div>`
         + `<div class="chips">${chips}</div>`
         + `<div class="meltools"><span class="lab">每個音</span>${[[0.5, '半拍'], [1, '1 拍'], [2, '2 拍']].map(([b, t]) => `<button class="beat${this.beat === b ? ' on' : ''}" data-b="${b}">${t}</button>`).join('')}<button class="rest">加休止</button><span class="grow"></span><button class="undo">刪最後一個</button><button class="clear">清空</button><button class="play">▶ 試聽</button></div>`
@@ -1800,14 +1817,13 @@ class MelodyField extends PickField {
       panel.querySelector('.preset').onchange = e => { const k = e.target.value; if (!k) return; notes = SONGS[k].map(x => x.slice()); name = PRESETS.find(p => p[1] === k)[0]; save(); draw(); };
       panel.querySelectorAll('.wk, .bk').forEach(k => k.addEventListener('pointerdown', ev => {
         ev.preventDefault(); const n = +k.dataset.n; previewNote(n, Math.min(0.5, this.beat * BEAT_MS / 1000)); notes.push([n, this.beat]); save(); draw();
-        const c = panel.querySelector('.chips'); c.scrollTop = c.scrollHeight;
       }));
       panel.querySelectorAll('.beat').forEach(b => b.onclick = () => { this.beat = +b.dataset.b; draw(); });
       panel.querySelector('.rest').onclick = () => { notes.push([0, this.beat]); save(); draw(); };
       panel.querySelector('.undo').onclick = () => { notes.pop(); save(); draw(); };
       panel.querySelector('.clear').onclick = () => { notes = []; save(); draw(); };
       panel.querySelector('.play').onclick = () => playMelody(notes);
-      panel.querySelectorAll('.chip').forEach(c => c.onclick = () => { notes.splice(+c.dataset.i, 1); save(); draw(); });
+      panel.querySelectorAll('.bar').forEach(c => c.addEventListener('pointerdown', ev => { ev.preventDefault(); notes.splice(+c.dataset.i, 1); save(); draw(); }));
     };
     draw();
   }
