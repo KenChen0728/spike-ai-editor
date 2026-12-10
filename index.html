@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1842">
+<meta name="app-version" content="2026.12.10-1844">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -335,7 +335,7 @@
     </div>
 
     <div class="slotcard" id="slotCard" hidden role="dialog" aria-label="選擇格子">
-      <div class="ttl" id="slotTitle">存到主機</div>
+      <div class="ttl" id="slotTitle">下載到 SPIKE Prime 主機</div>
       <div class="body">
         <button class="arrow" id="slotPrev" aria-label="上一格"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
         <div class="hubpic"><div class="mx" id="slotBig"></div></div>
@@ -474,6 +474,7 @@ renderSlot(0);
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1844', '格子卡片標題改成「下載到 SPIKE Prime 主機」'],
   ['2026.12.10-1842', '格子卡片標題顯示主機名稱；加入「清空這格程式」'],
   ['2026.12.10-1840', '加入 SPIKE 的停止積木：停止〔所有／這個程式堆疊／並結束程式〕、停止其他程式堆疊'],
   ['2026.12.10-1836', '積木跑完程式不會自己結束，跟 SPIKE 官方一樣要按停止'],
@@ -581,7 +582,6 @@ function setConn(on, name) {
   $('hubBtn').title = on ? '已連線：' + name : '連線 SPIKE 主機';
   $('hubPick').hidden = on; $('hubDone').hidden = !on;
   document.querySelector('#hubModal .sheet').classList.toggle('compact', on);
-  $('slotTitle').textContent = on ? `存到「${name}」` : '存到主機';
   $('btnClearSlot').disabled = !on;
   $('btnClearSlot').title = on ? '' : '先連線主機才能清空';
   if (on) $('hubName').textContent = name;
