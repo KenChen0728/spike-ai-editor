@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.55">
+<meta name="app-version" content="2026.12.10.56">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -389,6 +389,17 @@
   .xypanel .cell:hover span, .xypanel .cell:focus-visible span { opacity: 1; }
   .xypanel .cell.on { background: #fff !important; color: #691ff0; }
   .xynote { color: #fff; font-size: 12px; opacity: .8; margin-top: 10px; text-align: center; max-width: 224px; }
+  .pianopanel { padding: 10px 14px 12px; color: #fff; }
+  .pianohead { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 8px; font-size: 14px; }
+  .pianohead .oct { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.15) !important; color: #fff; font-size: 11px; }
+  .pianohead .oct:disabled { opacity: .3; cursor: default; }
+  .pianopanel .keys { position: relative; width: 280px; height: 120px; }
+  .pianopanel .wk { position: absolute; top: 0; width: 38px; height: 120px; background: #fff !important; border-radius: 0 0 7px 7px !important; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 7px !important; color: #555; font-size: 12px; font-weight: 700; }
+  .pianopanel .wk.on { background: #ffe066 !important; }
+  .pianopanel .bk { position: absolute; top: 0; width: 24px; height: 72px; background: #23262f !important; border-radius: 0 0 5px 5px !important; z-index: 1; }
+  .pianopanel .bk.on { background: #ffcf00 !important; }
+  .pianopanel .wk:hover:not(.on) { background: #f0eaff !important; } .pianopanel .bk:hover:not(.on) { background: #444 !important; }
+  .pianonow { text-align: center; margin-top: 8px; font-size: 14px; font-weight: 800; }
   .steerpanel { display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px 12px; color: #fff; }
   .steercol { width: 172px; } .carcol { width: 180px; border-left: 1px solid rgba(255,255,255,.25); padding-left: 12px; }
   .steerpanel .dial { display: block; margin: 0 auto; touch-action: none; cursor: pointer; }
@@ -809,6 +820,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.56', '聲音：嗶聲改成「播放音符」，點開是鋼琴鍵盤；新增開始播放音符、兒歌、音量、電腦說話'],
   ['2026.12.10.55', '點陣位置的座標數字改成滑鼠移上去才顯示'],
   ['2026.12.10.54', '選擇器面板不會再出現捲動軸'],
   ['2026.12.10.53', '點陣位置選擇器照實際主機比例重畫'],
@@ -935,7 +947,7 @@ function handle(m) {
       const t = new TextDecoder().decode(Uint8Array.from(m.slice(1, end)));
       consoleLine += t;
       const lines = consoleLine.split('\n'); consoleLine = lines.pop();
-      lines.forEach(l => { if (!l.trim()) return; if (l.startsWith('SLOTS')) { if (scanResolve) scanResolve(l.trim()); else if (l.startsWith('SLOTS ')) applySlots(l.trim()); return; } log('主機訊息：' + l); });
+      lines.forEach(l => { if (!l.trim()) return; if (l.startsWith('@SAY:')) { say(l.slice(5)); return; } if (l.startsWith('SLOTS')) { if (scanResolve) scanResolve(l.trim()); else if (l.startsWith('SLOTS ')) applySlots(l.trim()); return; } log('主機訊息：' + l); });
       break;
     }
   }
@@ -1170,6 +1182,19 @@ async function uploadAndRun(slot, text, andRun = true) {
   await send([0x1E, 0x00, slot]);
   await waitFor(0x1F);
 }
+// 電腦說話（中文，台灣口音的聲音優先）；唸完回傳 @SAID 給主機
+function say(text) {
+  log('電腦說：' + text);
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-TW';
+    const vs = speechSynthesis.getVoices();
+    const v = vs.find(x => /zh[-_]TW/i.test(x.lang)) || vs.find(x => /^zh/i.test(x.lang));
+    if (v) u.voice = v;
+    u.onend = u.onerror = () => sendTunnel('@SAID');
+    speechSynthesis.speak(u);
+  } catch (e) { sendTunnel('@SAID'); }
+}
 async function sendTunnel(text) {
   if (!connected) return;
   const b = Array.from(new TextEncoder().encode(text));
@@ -1210,13 +1235,15 @@ const ICON = {
   distance: c => { const d = darker(c, 0.72);
     return iconSvg(`<rect x="1" y="8" width="30" height="18" rx="3.5" fill="#fff"/><rect x="9" y="13.4" width="14" height="3.4" fill="${d}"/><circle cx="9.5" cy="17" r="5.4" fill="#fff" stroke="${d}" stroke-width="1.8"/><circle cx="9.5" cy="17" r="2.6" fill="none" stroke="${d}" stroke-width="1.3"/><circle cx="22.5" cy="17" r="5.4" fill="#fff" stroke="${d}" stroke-width="1.8"/><circle cx="22.5" cy="17" r="2.6" fill="none" stroke="${d}" stroke-width="1.3"/>`, c, 32); },
   start: c => iconSvg(`<path d="M7 9.5v15l12-7.5z" fill="#fff"/>`, c, 22),
+  pc: c => { const d = darker(c, 0.72);
+    return iconSvg(`<rect x="2.5" y="7" width="21" height="14.5" rx="1.8" fill="#fff"/><rect x="5" y="9.5" width="16" height="9.5" rx=".8" fill="${d}"/><path d="M0.5 23.5h25l-2 3h-21z" fill="#fff"/><path d="M10 12.6c1.2-1 2.6-1 3.8 0M8.6 11.1c2-1.8 6.6-1.8 8.6 0" stroke="#fff" stroke-width="1.2" fill="none" stroke-linecap="round"/>`, c); },
   ai: c => iconSvg(`<path d="M1 17c3.6-6 8-9 12-9s8.4 3 12 9c-3.6 6-8 9-12 9S4.6 23 1 17z" fill="#fff"/><circle cx="13" cy="17" r="4.8" fill="#ffcf00"/><circle cx="13" cy="17" r="2.1" fill="${c}"/>`, c),
 };
 // 每個積木用哪個裝置圖示（跟 SPIKE 一樣：亮燈、嗶聲、按鈕、角度都是主機圖示）
 const BLOCK_ICON = {
   mot_run_for: 'motor', mot_goto: 'motor', mot_start: 'motor', mot_stop: 'motor', mot_speed: 'motor', mot_pos: 'motor',
   mv_pair: 'move', mv_for: 'move', mv_steer_for: 'move', mv_steer_start: 'move', mv_start: 'move', mv_stop: 'move', mv_speed: 'move',
-  lt_show_for: 'hub', lt_show: 'hub', lt_write: 'hub', lt_clear: 'hub', lt_pixel: 'hub', lt_center: 'hub', snd_beep: 'hub',
+  lt_show_for: 'hub', lt_show: 'hub', lt_write: 'hub', lt_clear: 'hub', lt_pixel: 'hub', lt_center: 'hub', snd_beep: 'hub', snd_beep_start: 'hub', snd_stop: 'hub', snd_song: 'hub', snd_vol_set: 'hub', snd_vol_change: 'hub', snd_vol: 'hub', snd_say: 'pc', snd_say_wait: 'pc',
   evt_start: 'start', evt_button: 'hub', evt_color: 'color', evt_distance: 'distance', evt_force: 'force',
   sen_color_is: 'color', sen_reflect: 'color', sen_force: 'force', sen_distance: 'distance', sen_button: 'hub', sen_tilt: 'hub', sen_reset_yaw: 'hub',
 };
@@ -1627,6 +1654,45 @@ class XYPickField extends PickField {
   }
 }
 Blockly.fieldRegistry.register('field_xypick', XYPickField);
+// ---- 音符：白色橢圓可以直接打數字，點開是鋼琴鍵盤（Do Re Mi…），按琴鍵會先在電腦上試聽 ----
+const SOLFA = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
+const OCT_NAME = { 3: '低音', 4: '中音', 5: '高音' };
+let _actx = null;
+function previewNote(n) {
+  try {
+    _actx = _actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = _actx.createOscillator(), g = _actx.createGain(), t = _actx.currentTime;
+    o.type = 'triangle'; o.frequency.value = 440 * Math.pow(2, (n - 69) / 12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    o.connect(g).connect(_actx.destination); o.start(t); o.stop(t + 0.4);
+  } catch (_) {}
+}
+class NoteField extends Blockly.FieldNumber {
+  showEditor_(e) {
+    super.showEditor_(e);
+    const block = this.getSourceBlock(), col = C.sound;
+    Blockly.DropDownDiv.clearContent();
+    const panel = document.createElement('div'); panel.className = 'pickpanel pianopanel';
+    Blockly.DropDownDiv.getContentDiv().appendChild(panel);
+    Blockly.DropDownDiv.setColour(darker(col, 0.72), darker(col, 0.72));
+    const v0 = Math.round(Number(this.getValue())) || 60;
+    this.oct = Math.max(3, Math.min(5, Math.floor(v0 / 12) - 1));
+    const draw = () => {
+      const v = Math.round(Number(this.getValue())), base = (this.oct + 1) * 12;
+      const whites = [0, 2, 4, 5, 7, 9, 11], blacks = [[1, 0], [3, 1], [6, 3], [8, 4], [10, 5]];
+      let keys = whites.map((k, i) => `<button class="wk${base + k === v ? ' on' : ''}" data-n="${base + k}" style="left:${i * 40}px" aria-label="${OCT_NAME[this.oct]} ${SOLFA[k]}"><span>${SOLFA[k]}</span></button>`).join('');
+      keys += blacks.map(([k, i]) => `<button class="bk${base + k === v ? ' on' : ''}" data-n="${base + k}" style="left:${i * 40 + 27}px" aria-label="${OCT_NAME[this.oct]} ${SOLFA[k]}"></button>`).join('');
+      panel.innerHTML = `<div class="pianohead"><button class="oct" data-d="-1" ${this.oct <= 3 ? 'disabled' : ''} aria-label="低一組">◀</button><b>${OCT_NAME[this.oct]}</b><button class="oct" data-d="1" ${this.oct >= 5 ? 'disabled' : ''} aria-label="高一組">▶</button></div><div class="keys">${keys}</div><div class="pianonow">${SOLFA[((v % 12) + 12) % 12]}（${v}）</div>`;
+      panel.querySelectorAll('.wk, .bk').forEach(k => k.onclick = () => {
+        const n = +k.dataset.n; this.setValue(n); if (this.htmlInput_) this.htmlInput_.value = String(n); previewNote(n); draw();
+      });
+      panel.querySelectorAll('.oct').forEach(b => b.onclick = () => { this.oct = Math.max(3, Math.min(5, this.oct + +b.dataset.d)); draw(); });
+    };
+    draw();
+    Blockly.DropDownDiv.showPositionedByField(this, () => {});
+  }
+}
+Blockly.fieldRegistry.register('field_note', NoteField);
 const ip = (name, options) => ({ type: 'field_iconpick', name, options });
 const MOVE_DIR = [[glyphOpt('up', '前進'), 'F'], [glyphOpt('down', '後退'), 'B']];
 const ROT_DIR = [[glyphOpt('cw', '順時針'), '1'], [glyphOpt('ccw', '逆時針'), '-1']];
@@ -1655,8 +1721,16 @@ Blockly.common.defineBlocksWithJsonArray([
   stmt({ type: 'lt_pixel', message0: '將 %1 %2 , %3 處的點陣燈設為 %4 %%', args0: [{ type: 'field_xypick', name: 'XY' }, num('X'), num('Y'), num('B')] }, C.light),
   stmt({ type: 'lt_center', message0: '將中間按鈕燈顏色設為 %1', args0: [{ type: 'field_colorpick', name: 'C', options: COLOR_PICK }] }, C.light),
   // ---- 聲音 ----
-  stmt({ type: 'snd_beep', message0: '播放嗶聲 %1 持續 %2 秒', args0: [num('NOTE'), num('S')] }, C.sound),
+  { type: 'snd_note', message0: '%1', args0: [{ type: 'field_note', name: 'NUM', value: 60, min: 0, max: 127, precision: 1 }], output: 'Number', colour: C.sound },
+  stmt({ type: 'snd_beep', message0: '播放音符 %1 持續 %2 秒', args0: [num('NOTE'), num('S')] }, C.sound),
+  stmt({ type: 'snd_beep_start', message0: '開始播放音符 %1', args0: [num('NOTE')] }, C.sound),
   stmt({ type: 'snd_stop', message0: '停止所有聲音' }, C.sound),
+  stmt({ type: 'snd_song', message0: '播放兒歌 %1 直到完成', args0: [dd('SONG', [['小星星', 'star'], ['兩隻老虎', 'tiger'], ['小蜜蜂', 'bee'], ['生日快樂', 'bday']])] }, C.sound),
+  stmt({ type: 'snd_vol_set', message0: '將音量設為 %1 %%', args0: [num('V')] }, C.sound),
+  stmt({ type: 'snd_vol_change', message0: '將音量改變 %1', args0: [num('V')] }, C.sound),
+  rep({ type: 'snd_vol', message0: '音量' }, C.sound),
+  stmt({ type: 'snd_say', message0: '電腦說 %1', args0: [any('T')] }, C.sound),
+  stmt({ type: 'snd_say_wait', message0: '電腦說 %1 直到說完', args0: [any('T')] }, C.sound),
   // ---- 事件 ----
   hat({ type: 'evt_start', message0: '當程式啟動時' }, C.event),
   hat({ type: 'evt_button', message0: '當 %1 按鈕被按下', args0: [dd('B', [['左', 'LEFT'], ['右', 'RIGHT']])] }, C.event),
@@ -1756,8 +1830,26 @@ F['lt_clear'] = () => { need.add('light_matrix'); return `light_matrix.clear()\n
 F['lt_pixel'] = b => { need.add('light_matrix'); return `light_matrix.set_pixel(int(${V(b, 'X', '1')}) - 1, int(${V(b, 'Y', '1')}) - 1, int(${V(b, 'B', '100')}))\n`; };
 F['lt_center'] = b => { need.add('light'); need.add('color'); return `light.color(light.POWER, color.${b.getFieldValue('C')})\n`; };
 // 聲音
-F['snd_beep'] = b => { need.add('sound'); return `await sound.beep(int(440 * 2 ** ((${V(b, 'NOTE', '60')} - 69) / 12)), int((${V(b, 'S', '0.2')}) * 1000))\n`; };
+F['snd_beep'] = b => { need.add('sound'); need.add('snd'); return `await sound.beep(_hz(${V(b, 'NOTE', '60')}), int((${V(b, 'S', '0.2')}) * 1000), _vol[0])\n`; };
 F['snd_stop'] = () => { need.add('sound'); return `sound.stop()\n`; };
+F['snd_note'] = b => [String(Math.round(Number(b.getFieldValue('NUM')) || 60)), O.ATOMIC];
+F['snd_beep_start'] = b => { need.add('sound'); need.add('snd'); return `sound.beep(_hz(${V(b, 'NOTE', '60')}), 600000, _vol[0])\n`; };
+// 兒歌：[音符, 拍數]，0 是休止符（都是公版的傳統兒歌旋律）
+const SONGS = {
+  star: [[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2],[67,1],[67,1],[65,1],[65,1],[64,1],[64,1],[62,2],[67,1],[67,1],[65,1],[65,1],[64,1],[64,1],[62,2],[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2]],
+  tiger: [[60,1],[62,1],[64,1],[60,1],[60,1],[62,1],[64,1],[60,1],[64,1],[65,1],[67,2],[64,1],[65,1],[67,2],[67,.5],[69,.5],[67,.5],[65,.5],[64,1],[60,1],[67,.5],[69,.5],[67,.5],[65,.5],[64,1],[60,1],[60,1],[55,1],[60,2],[60,1],[55,1],[60,2]],
+  bee: [[67,1],[64,1],[64,2],[65,1],[62,1],[62,2],[60,1],[62,1],[64,1],[65,1],[67,1],[67,1],[67,2],[67,1],[64,1],[64,2],[65,1],[62,1],[62,2],[60,1],[64,1],[67,1],[67,1],[64,4],[62,1],[62,1],[62,1],[62,1],[62,1],[64,1],[65,2],[64,1],[64,1],[64,1],[64,1],[64,1],[65,1],[67,2],[67,1],[64,1],[64,2],[65,1],[62,1],[62,2],[60,1],[64,1],[67,1],[67,1],[60,4]],
+  bday: [[67,.75],[67,.25],[69,1],[67,1],[72,1],[71,2],[67,.75],[67,.25],[69,1],[67,1],[74,1],[72,2],[67,.75],[67,.25],[79,1],[76,1],[72,1],[71,1],[69,2],[77,.75],[77,.25],[76,1],[72,1],[74,1],[72,2]],
+};
+F['snd_song'] = b => { need.add('sound'); need.add('snd'); need.add('runloop');
+  const notes = SONGS[b.getFieldValue('SONG')].map(([n, d]) => `(${n}, ${d})`).join(', ');
+  return `for _n, _d in [${notes}]:\n    await sound.beep(_hz(_n), int(_d * 420) - 30, _vol[0])\n    await runloop.sleep_ms(30)\n`; };
+F['snd_vol_set'] = b => { need.add('snd'); return `_vol[0] = max(0, min(100, int(${V(b, 'V', '100')})))\n`; };
+F['snd_vol_change'] = b => { need.add('snd'); return `_vol[0] = max(0, min(100, _vol[0] + int(${V(b, 'V', '-10')})))\n`; };
+F['snd_vol'] = () => { need.add('snd'); return ['_vol[0]', O.MEMBER]; };
+// 電腦說話：主機印出「@SAY:文字」，網頁收到就用電腦喇叭唸出來；「直到說完」要等網頁唸完回傳 @SAID
+F['snd_say'] = b => `print('@SAY:' + str(${V(b, 'T', "''")}))\n`;
+F['snd_say_wait'] = b => { need.add('runloop'); return `_said[0] = False\nprint('@SAY:' + str(${V(b, 'T', "''")}))\n_t1 = time.ticks_ms()\nwhile not _said[0] and time.ticks_diff(time.ticks_ms(), _t1) < 20000:\n    await runloop.sleep_ms(50)\n`; };
 // 控制
 // 「停止」積木用：每段程式堆疊執行時拿一個號碼，被停止時號碼會變，迴圈和等待時檢查到就結束這段
 let curTask = '';
@@ -1830,7 +1922,8 @@ function generatePython(ws) {
   let head = '# 由 SPIKE AI 積木編輯器產生\nimport hub, runloop, time\n';
   if (hubMods.length) head += `from hub import ${hubMods.join(', ')}\n`;
   if (mods.length) head += `import ${mods.join(', ')}\n`;
-  head += `\n# AI 辨識結果（網頁用 tunnel 傳進來）\n_ai = ""\ndef _on_ai(d):\n    global _ai\n    try:\n        _ai = bytes(d).decode()\n    except Exception:\n        pass\nhub.config["module_tunnel"].callback(_on_ai)\n`;
+  head += `\n# AI 辨識結果（網頁用 tunnel 傳進來）；@SAID 是電腦說完話的回報\n_ai = ""\n_said = [True]\ndef _on_ai(d):\n    global _ai\n    try:\n        t = bytes(d).decode()\n        if t == '@SAID':\n            _said[0] = True\n        else:\n            _ai = t\n    except Exception:\n        pass\nhub.config["module_tunnel"].callback(_on_ai)\n`;
+  if (need.has('snd')) head += `\n# 聲音：音量、音符換成頻率（60 是中音 Do）\n_vol = [100]\ndef _hz(n):\n    return int(440 * 2 ** ((n - 69) / 12))\n`;
   head += `\n# 回報主機裡哪幾格有程式（給編輯器顯示用）\n${slotListPy(-1)}`;
   head += `\n# 「停止」積木用\nclass _StopStack(Exception):\n    pass\n_runs = {}\ndef _stop_tasks(names):\n    for n in names:\n        _runs[n] = _runs.get(n, 0) + 1\ndef _chk(me, tok):\n    if _runs.get(me) != tok:\n        raise _StopStack\n`;
   head += `\n_t0 = [time.ticks_ms()]\n_spd = {}\n_mvspd = [50]\ndef _v(p, sign):\n    return int(_spd.get(p, 75) * 10 * sign)\ndef _mv(sign):\n    return int(_mvspd[0] * 10 * sign)\n`;
@@ -1848,6 +1941,7 @@ function generatePython(ws) {
 const S = (t, inputs, extra) => Object.assign({ kind: 'block', type: t }, inputs ? { inputs } : {}, extra || {});
 const n = v => ({ shadow: { type: 'math_number', fields: { NUM: v } } });
 const txt = v => ({ shadow: { type: 'txt', fields: { TEXT: v } } });
+const note = v => ({ shadow: { type: 'snd_note', fields: { NUM: v } } });
 // 分類欄：彩色圓點在上、名稱在下（SPIKE App 的樣子）
 class RailCategory extends Blockly.ToolboxCategory {
   createIconDom_() { const el = document.createElement('span'); el.className = 'rail-dot'; el.style.background = this.colour_; return el; }
@@ -1863,7 +1957,7 @@ const toolbox = {
     { kind: 'category', name: '馬達', colour: C.motor, contents: [L('馬達'), S('mot_run_for', { N: n(1) }), S('mot_goto', { N: n(0) }), S('mot_start'), S('mot_stop'), S('mot_speed', { N: n(75) }), S('mot_pos')] },
     { kind: 'category', name: '移動', colour: C.move, contents: [L('移動'), S('mv_for', { N: n(10) }), S('mv_start'), S('mv_steer_for', { N: n(10) }), S('mv_steer_start'), S('mv_stop'), S('mv_speed', { N: n(50) }), S('mv_pair')] },
     { kind: 'category', name: '燈光', colour: C.light, contents: [L('燈光'), S('lt_show_for', { N: n(2) }), S('lt_show'), S('lt_write', { T: txt('Hello') }), S('lt_clear'), S('lt_pixel', { X: n(1), Y: n(1), B: n(100) }), S('lt_center')] },
-    { kind: 'category', name: '聲音', colour: C.sound, contents: [L('聲音'), S('snd_beep', { NOTE: n(60), S: n(0.2) }), S('snd_stop')] },
+    { kind: 'category', name: '聲音', colour: C.sound, contents: [L('聲音'), S('snd_beep', { NOTE: note(60), S: n(0.2) }), S('snd_beep_start', { NOTE: note(60) }), S('snd_stop'), S('snd_song'), S('snd_vol_set', { V: n(100) }), S('snd_vol_change', { V: n(-10) }), S('snd_vol'), S('snd_say', { T: txt('你好') }), S('snd_say_wait', { T: txt('你好') })] },
     { kind: 'category', name: '事件', colour: C.event, contents: [L('事件'), S('evt_start'), S('evt_button'), S('evt_color'), S('evt_distance', { N: n(10) }), S('evt_force')] },
     { kind: 'category', name: '控制', colour: C.control, contents: [L('控制'), S('ctl_wait', { S: n(1) }), S('ctl_repeat', { N: n(10) }), S('ctl_forever'), S('ctl_if'), S('ctl_ifelse'), S('ctl_wait_until'), S('ctl_until'), S('ctl_stop_others'), S('ctl_stop')] },
     { kind: 'category', name: '感測器', colour: C.sensor, contents: [L('感測器'), S('sen_color_is'), S('sen_reflect'), S('sen_force'), S('sen_distance'), S('sen_button'), S('sen_tilt'), S('sen_reset_yaw'), S('sen_timer'), S('sen_reset_timer')] },
