@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.70">
+<meta name="app-version" content="2026.12.10.71">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -405,7 +405,10 @@
   .melhead .preset { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: none; background: rgba(255,255,255,.18); color: #fff; }
   .melhead .preset option { color: #222; }
   .chips { margin-top: 10px; padding: 8px 0 6px; border-radius: 10px; background: rgba(0,0,0,.18); }
-  .chips .roll { display: block; } .chips .roll .bar { cursor: pointer; } .chips .roll .bar:hover { opacity: .6; }
+  .chips .roll { display: block; cursor: text; touch-action: none; }
+  .chips .roll .bar.now { stroke: #fff; stroke-width: 2.5; }
+  .melpanel .pv { color: #ffe066; font-weight: 800; }
+  .pianopanel .wk.now { background: #ffe066 !important; } .pianopanel .bk.now { background: #ffcf00 !important; }
   .rollinfo { font-size: 12px; opacity: .8; text-align: center; margin-top: 4px; }
   .chips .empty { font-size: 13px; opacity: .75; padding: 6px; }
   .chips .chip { background: #fff !important; color: #6b2a6b; border-radius: 8px !important; padding: 3px 7px !important; font-size: 12.5px; font-weight: 800; line-height: 1.15; text-align: center; }
@@ -842,6 +845,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.71', '旋律：黃線游標可以在中間插入音符和休止符；試聽時白線跟著跑、正在播的音和琴鍵會亮'],
   ['2026.12.10.70', '旋律試聽：按清空、刪除、換兒歌或關掉面板都會停；播放時按鈕變「停止」'],
   ['2026.12.10.69', '旋律編輯器：音符改成彩色音條（高低＝音高、長短＝拍數），整段縮放不用捲動'],
   ['2026.12.10.68', '聲音：「播放兒歌」改成「播放旋律」，可以用鋼琴自己排音、也能從兒歌開始改；拿掉音量積木（固定 100%）'],
@@ -1750,7 +1754,7 @@ const MELODY_DEFAULT = '我的旋律|60:1 62:1 64:1 60:1';
 const parseMelody = v => { const [name, notes] = String(v || MELODY_DEFAULT).split('|'); return { name: name || '我的旋律', notes: (notes || '').trim() ? notes.trim().split(/\s+/).map(x => x.split(':').map(Number)) : [] }; };
 const melodyStr = (name, notes) => `${String(name || '我的旋律').replace(/[|]/g, '')}|${notes.map(([n, d]) => `${n}:${d}`).join(' ')}`;
 const noteName = n => (n === 0 ? '休止' : `${{ 3: '低', 4: '', 5: '高' }[Math.floor(n / 12) - 1] ?? ''}${SOLFA[((n % 12) + 12) % 12]}`);
-let _seq = [], _seqEnd = 0;
+let _seq = [], _seqEnd = 0, _seqStart = 0;
 // 停掉正在試聽的旋律（已經排好的音全部取消）
 function stopMelody() { _seq.forEach(x => { try { x.stop(); } catch (_) {} }); _seq = []; _seqEnd = 0; }
 const melodyPlaying = () => _actx && _seq.length && _actx.currentTime < _seqEnd;
@@ -1760,6 +1764,7 @@ function playMelody(notes) {
     if (_actx.state !== 'running') _actx.resume();
     stopMelody();
     let t = _actx.currentTime + 0.05;
+    _seqStart = t;
     notes.forEach(([n, d]) => {
       const dur = d * BEAT_MS / 1000;
       if (n > 0) {
@@ -1788,6 +1793,7 @@ class MelodyField extends PickField {
   buildPanel(panel) {
     panel.classList.add('melpanel');
     let { name, notes } = parseMelody(this.getValue());
+    let cur = notes.length;   // 游標：新的音插在這裡（0＝最前面）
     if (this.beat == null) this.beat = 1;
     const save = () => this.setValue(melodyStr(name, notes));
     const W = 24, whites = [0, 2, 4, 5, 7, 9, 11], blacks = [[1, 0], [3, 1], [6, 3], [8, 4], [10, 5]];
@@ -1804,36 +1810,64 @@ class MelodyField extends PickField {
       const unit = beats ? Math.min(34, RW / beats) : 34, ps = notes.filter(([n]) => n > 0).map(([n]) => n);
       const lo = ps.length ? Math.min(...ps) - 1 : 59, hi = ps.length ? Math.max(...ps, lo + 8) + 1 : 72, rowH = (RH - 8) / (hi - lo);
       let x = 0, bars = '';
+      const xs = [];   // 每個音的起點，用來算游標和播放位置
       notes.forEach(([n, d], i) => {
+        xs.push(x);
         const w = Math.max(3, d * unit - 2);
         if (n > 0) { const y = 4 + (hi - n) * rowH - rowH / 2;
-          bars += `<rect class="bar" data-i="${i}" x="${x + 1}" y="${(y - 5).toFixed(1)}" width="${w.toFixed(1)}" height="10" rx="4" fill="${NOTE_COLOR[((n % 12) + 12) % 12]}"><title>${noteName(n)}（${d === 0.5 ? '半拍' : d + ' 拍'}），點一下刪掉</title></rect>`; }
-        else bars += `<rect class="bar" data-i="${i}" x="${x + 1}" y="${RH / 2 - 1}" width="${w.toFixed(1)}" height="2" fill="rgba(255,255,255,.35)"><title>休止（${d === 0.5 ? '半拍' : d + ' 拍'}），點一下刪掉</title></rect>`;
+          bars += `<rect class="bar" data-i="${i}" x="${x + 1}" y="${(y - 5).toFixed(1)}" width="${w.toFixed(1)}" height="10" rx="4" fill="${NOTE_COLOR[((n % 12) + 12) % 12]}"><title>${noteName(n)}（${d === 0.5 ? '半拍' : d + ' 拍'}）</title></rect>`; }
+        else bars += `<rect class="bar" data-i="${i}" x="${x + 1}" y="${RH / 2 - 1}" width="${w.toFixed(1)}" height="2" fill="rgba(255,255,255,.35)"><title>休止（${d === 0.5 ? '半拍' : d + ' 拍'}）</title></rect>`;
         x += d * unit;
       });
+      xs.push(x);
+      if (cur > notes.length) cur = notes.length;
+      const cx = Math.min(RW - 1.5, Math.max(1.5, xs[cur]));
       const secs = Math.round(beats * BEAT_MS / 100) / 10;
-      const chips = `<svg class="roll" viewBox="0 0 ${RW} ${RH}" width="${RW}" height="${RH}">${bars}</svg><div class="rollinfo">${notes.length ? `${notes.length} 個音，大約 ${secs} 秒。點色條可以刪掉那個音` : '按下面的琴鍵，一個一個把音加進來'}</div>`;
+      const chips = `<svg class="roll" viewBox="0 0 ${RW} ${RH}" width="${RW}" height="${RH}"><rect class="hit" x="0" y="0" width="${RW}" height="${RH}" fill="transparent"/>${bars}<line class="cursor" x1="${cx}" y1="2" x2="${cx}" y2="${RH - 2}" stroke="#ffe066" stroke-width="2.5" stroke-linecap="round"/><line class="playhead" x1="0" y1="0" x2="0" y2="${RH}" stroke="#fff" stroke-width="2" opacity="0"/></svg>`
+        + `<div class="rollinfo">${notes.length ? `${notes.length} 個音，大約 ${secs} 秒。<span class="pv">黃線</span>是新的音要放的位置，點音條可以移動黃線` : '按下面的琴鍵，一個一個把音加進來'}</div>`;
       panel.innerHTML = `<div class="melhead"><input class="melname" value="${name.replace(/"/g, '&quot;')}" maxlength="12" aria-label="旋律名稱"><select class="preset" aria-label="從兒歌開始"><option value="">從兒歌開始…</option>${PRESETS.map(([t, k]) => `<option value="${k}">${t}</option>`).join('')}</select></div>`
         + `<div class="chips">${chips}</div>`
-        + `<div class="meltools"><span class="lab">每個音</span>${[[0.5, '半拍'], [1, '1 拍'], [2, '2 拍']].map(([b, t]) => `<button class="beat${this.beat === b ? ' on' : ''}" data-b="${b}">${t}</button>`).join('')}<button class="rest">加休止</button><span class="grow"></span><button class="undo">刪最後一個</button><button class="clear">清空</button><button class="play">${melodyPlaying() ? '■ 停止' : '▶ 試聽'}</button></div>`
+        + `<div class="meltools"><span class="lab">每個音</span>${[[0.5, '半拍'], [1, '1 拍'], [2, '2 拍']].map(([b, t]) => `<button class="beat${this.beat === b ? ' on' : ''}" data-b="${b}">${t}</button>`).join('')}<button class="rest">加休止</button><span class="grow"></span><button class="undo">刪掉黃線前的音</button><button class="clear">清空</button><button class="play">${melodyPlaying() ? '■ 停止' : '▶ 試聽'}</button></div>`
         + `<div class="pianopanel"><div class="octheads" style="width:${21 * W}px">${heads}</div><div class="keys" style="width:${21 * W}px">${keys}</div></div>`;
       const nm = panel.querySelector('.melname');
       nm.addEventListener('input', () => { name = nm.value.trim() || '我的旋律'; save(); });
       nm.addEventListener('keydown', e => e.stopPropagation());
       panel.querySelector('.preset').onchange = e => { const k = e.target.value; if (!k) return; stopMelody(); notes = SONGS[k].map(x => x.slice()); name = PRESETS.find(p => p[1] === k)[0]; save(); draw(); };
       panel.querySelectorAll('.wk, .bk').forEach(k => k.addEventListener('pointerdown', ev => {
-        ev.preventDefault(); const n = +k.dataset.n; previewNote(n, Math.min(0.5, this.beat * BEAT_MS / 1000)); notes.push([n, this.beat]); save(); draw();
+        ev.preventDefault(); const n = +k.dataset.n; previewNote(n, Math.min(0.5, this.beat * BEAT_MS / 1000)); stopMelody(); notes.splice(cur, 0, [n, this.beat]); cur++; save(); draw();
       }));
       panel.querySelectorAll('.beat').forEach(b => b.onclick = () => { this.beat = +b.dataset.b; draw(); });
-      panel.querySelector('.rest').onclick = () => { notes.push([0, this.beat]); save(); draw(); };
-      panel.querySelector('.undo').onclick = () => { stopMelody(); notes.pop(); save(); draw(); };
-      panel.querySelector('.clear').onclick = () => { stopMelody(); notes = []; save(); draw(); };
+      panel.querySelector('.rest').onclick = () => { stopMelody(); notes.splice(cur, 0, [0, this.beat]); cur++; save(); draw(); };
+      panel.querySelector('.undo').onclick = () => { if (!cur) return; stopMelody(); notes.splice(cur - 1, 1); cur--; save(); draw(); };
+      panel.querySelector('.clear').onclick = () => { stopMelody(); notes = []; cur = 0; save(); draw(); };
+      // 點音條：點左半邊把黃線放在它前面，右半邊放在它後面
+      const roll = panel.querySelector('.roll');
+      roll.addEventListener('pointerdown', ev => {
+        ev.preventDefault();
+        const b = roll.getBoundingClientRect(), px = (ev.clientX - b.left) * RW / b.width;
+        let k = notes.length;
+        for (let i = 0; i < notes.length; i++) if (px < (xs[i] + xs[i + 1]) / 2) { k = i; break; }
+        cur = k; draw();
+      });
+      // 試聽時：白線跟著跑，現在這個音放大、琴鍵也跟著亮
+      const follow = () => {
+        if (!panel.isConnected || !melodyPlaying()) { const ph = panel.querySelector('.playhead'); if (ph) ph.setAttribute('opacity', 0); panel.querySelectorAll('.bar.now, .wk.now, .bk.now').forEach(e => e.classList.remove('now')); return; }
+        const beat = (_actx.currentTime - _seqStart) * 1000 / BEAT_MS;
+        let acc = 0, idx = -1;
+        for (let i = 0; i < notes.length; i++) { if (beat >= acc && beat < acc + notes[i][1]) { idx = i; break; } acc += notes[i][1]; }
+        const ph = panel.querySelector('.playhead'), px = idx < 0 ? 0 : xs[idx] + (beat - acc) / notes[idx][1] * (xs[idx + 1] - xs[idx]);
+        ph.setAttribute('x1', px); ph.setAttribute('x2', px); ph.setAttribute('opacity', idx < 0 ? 0 : 0.9);
+        panel.querySelectorAll('.bar').forEach(e => e.classList.toggle('now', +e.dataset.i === idx));
+        const nn = idx >= 0 ? notes[idx][0] : -1;
+        panel.querySelectorAll('.wk, .bk').forEach(e => e.classList.toggle('now', +e.dataset.n === nn));
+        requestAnimationFrame(follow);
+      };
+      if (melodyPlaying()) requestAnimationFrame(follow);
       panel.querySelector('.play').onclick = () => {
         if (melodyPlaying()) { stopMelody(); draw(); return; }
         playMelody(notes); draw();
         clearTimeout(this.playT); this.playT = setTimeout(() => { if (panel.isConnected) draw(); }, (_seqEnd - _actx.currentTime) * 1000 + 100);   // 播完把按鈕換回「試聽」
       };
-      panel.querySelectorAll('.bar').forEach(c => c.addEventListener('pointerdown', ev => { ev.preventDefault(); stopMelody(); notes.splice(+c.dataset.i, 1); save(); draw(); }));
     };
     draw();
   }
