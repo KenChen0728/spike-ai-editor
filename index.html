@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1915">
+<meta name="app-version" content="2026.12.10-1925">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -526,6 +526,7 @@ renderSlot(0);
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1925', '主機狀態：修正顏色感測器資料長度（10 bytes），電量和 C～F 裝置恢復正常；角度改成度、壓力改成牛頓、馬達 0～359°'],
   ['2026.12.10-1915', '主機狀態：各連接埠資料累積顯示；原始資料寫進紀錄；拿掉查格子測試（主機不會透露）'],
   ['2026.12.10-1905', '主機狀態：裝置和主機字母之間畫連接線；加「查哪幾格有程式」測試按鈕'],
   ['2026.12.10-1855', '連線後顯示主機狀態：電量、角度、點陣燈、A～F 接了什麼和即時數值'],
@@ -644,7 +645,7 @@ function setConn(on, name) {
   else { watching = false; closeHub(); }
 }
 function openHub() { $('hubErr').hidden = true; $('hubModal').hidden = false; document.querySelector('#hubModal .sheet').focus({ preventScroll: true }); if (connected) watchHub(true); }
-function closeHub() { $('hubModal').hidden = true; watchHub(false); wireSig = null; rawLogged = 0; }
+function closeHub() { $('hubModal').hidden = true; watchHub(false); wireSig = null; rawLogged = 0; badLogged = false; }
 // ---------- 主機狀態：請主機定時回報電量、角度、各連接埠的裝置和數值（官方 DeviceNotification）----------
 let watching = false;
 async function watchHub(on) {
@@ -694,24 +695,24 @@ function renderImu() {
     : m === 'gyro' ? row(v.gx, v.gy, v.gz, ['X', 'Y', 'Z']) : row(v.ax, v.ay, v.az, ['X', 'Y', 'Z']);
 }
 $('imuMode').onchange = renderImu;
-const portSeen = {}; let rawLogged = 0;
+const portSeen = {}; let rawLogged = 0, badLogged = false;
 const hex = a => Array.from(a, b => b.toString(16).padStart(2, '0')).join(' ');
 function onDevices(p) {
   const ports = {};
   let i = 0;
-  if (rawLogged < 3) { rawLogged++; log(`主機狀態原始資料 ${rawLogged}（${p.length} bytes）：${hex(p)}`); }
-  const SIZE = { 0x00: 2, 0x01: 21, 0x02: 26, 0x0A: 12, 0x0B: 4, 0x0C: 9, 0x0D: 4, 0x0E: 11 };
+  if (rawLogged < 1) { rawLogged++; log(`主機狀態原始資料 ${rawLogged}（${p.length} bytes）：${hex(p)}`); }
+  const SIZE = { 0x00: 2, 0x01: 21, 0x02: 26, 0x0A: 12, 0x0B: 4, 0x0C: 10, 0x0D: 4, 0x0E: 11 };
   while (i < p.length) {
     const t = p[i], n = SIZE[t];
-    if (!n || i + n > p.length) { if (rawLogged <= 3) log(`主機狀態：第 ${i} byte 看不懂（類型 0x${t.toString(16)}），後面略過`); break; }
+    if (!n || i + n > p.length) { if (!badLogged) { badLogged = true; log(`主機狀態：第 ${i} byte 看不懂（類型 0x${t.toString(16)}），後面略過`); } break; }
     const m = p.slice(i, i + n);
     if (t === 0x00) { $('battPct').textContent = m[1] + '%'; $('battFill').setAttribute('width', String(Math.max(1, 17 * m[1] / 100))); }
-    else if (t === 0x01) { lastImu = { up: m[1], yaw: s16(m, 3), pitch: s16(m, 5), roll: s16(m, 7), ax: s16(m, 9), ay: s16(m, 11), az: s16(m, 13), gx: s16(m, 15), gy: s16(m, 17), gz: s16(m, 19) }; renderImu(); }
+    else if (t === 0x01) { lastImu = { up: m[1], yaw: Math.round(s16(m, 3) / 10), pitch: Math.round(s16(m, 5) / 10), roll: Math.round(s16(m, 7) / 10), ax: s16(m, 9), ay: s16(m, 11), az: s16(m, 13), gx: s16(m, 15), gy: s16(m, 17), gz: s16(m, 19) }; renderImu(); }
     else if (t === 0x02) { document.querySelectorAll('.bighub .px').forEach(r => r.classList.toggle('on', m[1 + Number(r.dataset.i)] > 0)); }
-    else if (t === 0x0A) ports[m[1]] = { icon: 'motor', val: `${s16(m, 3)}°`, sub: '位置' };
-    else if (t === 0x0B) ports[m[1]] = { icon: 'force', val: `${m[2]}`, sub: m[3] ? '被按壓' : '壓力' };
+    else if (t === 0x0A) ports[m[1]] = { icon: 'motor', val: `${(s16(m, 3) + 360) % 360}°`, sub: '位置' };
+    else if (t === 0x0B) ports[m[1]] = { icon: 'force', val: `${+(m[2] / 10).toFixed(1)} 牛頓`, sub: m[3] ? '被按壓' : '壓力' };
     else if (t === 0x0C) { const c = COLOR_NAME[(m[2] << 24 >> 24)] || ['—', '#fff']; ports[m[1]] = { icon: 'color', val: `<span class="sw" style="background:${c[1]}"></span>${c[0]}`, sub: '顏色' }; }
-    else if (t === 0x0D) { const d = s16(m, 2); ports[m[1]] = { icon: 'distance', val: d < 0 ? '—' : `${(d / 10).toFixed(1)} 公分`, sub: '距離' }; }
+    else if (t === 0x0D) { const d = s16(m, 2); ports[m[1]] = { icon: 'distance', val: d < 0 ? '—' : `${Math.round(d / 10)} 公分`, sub: '距離' }; }
     else if (t === 0x0E) ports[m[1]] = { icon: 'light', val: '', sub: '3×3 燈' };
     i += n;
   }
