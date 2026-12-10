@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.26">
+<meta name="app-version" content="2026.12.10.27">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -626,6 +626,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.27', 'AI 分類移到積木分類最後面'],
   ['2026.12.10.26', '左上角裝置列和連線按鈕垂直置中'],
   ['2026.12.10.25', '拿掉積木區背景的作品名稱浮水印'],
   ['2026.12.10.24', '版本號改成日期加當天第幾版'],
@@ -1243,7 +1244,6 @@ const L = t => ({ kind: 'label', text: t });
 const toolbox = {
   kind: 'categoryToolbox',
   contents: [
-    { kind: 'category', name: 'AI', colour: C.ai, contents: [L('AI'), S('ai_when'), S('ai_is')] },
     { kind: 'category', name: '馬達', colour: C.motor, contents: [L('馬達'), S('mot_run_for', { N: n(1) }), S('mot_goto', { N: n(0) }), S('mot_start'), S('mot_stop'), S('mot_speed', { N: n(75) }), S('mot_pos')] },
     { kind: 'category', name: '移動', colour: C.move, contents: [L('移動'), S('mv_for', { N: n(10) }), S('mv_start'), S('mv_stop'), S('mv_speed', { N: n(50) }), S('mv_pair')] },
     { kind: 'category', name: '燈光', colour: C.light, contents: [L('燈光'), S('lt_show_for', { N: n(2) }), S('lt_show'), S('lt_write', { T: txt('Hello') }), S('lt_clear'), S('lt_pixel', { X: n(1), Y: n(1), B: n(100) }), S('lt_center')] },
@@ -1256,6 +1256,7 @@ const toolbox = {
       S('logic_compare', { A: n(0), B: n(100) }), S('logic_operation'), S('logic_negate'),
       S('math_modulo', { DIVIDEND: n(10), DIVISOR: n(3) }), S('math_round', { NUM: n(3.5) }), S('op_join', { A: txt('蘋果'), B: txt('香蕉') })] },
     { kind: 'category', name: '變數', colour: '#ff8c1a', custom: 'VARIABLE' },
+    { kind: 'category', name: 'AI', colour: C.ai, contents: [L('AI'), S('ai_when'), S('ai_is')] },
   ]
 };
 class SpikeConstants extends Blockly.zelos.ConstantProvider {
