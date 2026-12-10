@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.59">
+<meta name="app-version" content="2026.12.10.60">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -820,7 +820,8 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
-  ['2026.12.10.59', '鋼琴試聽固定 1 秒，聲音改成跟主機比較像的清亮音色'],
+  ['2026.12.10.60', '鋼琴：按下琴鍵馬上變黃色、數字馬上更新；試聽改 0.5 秒'],
+  ['2026.12.10.59', '鋼琴試聽聲音改成跟主機比較像的清亮音色'],
   ['2026.12.10.57', '鋼琴鍵盤試聽：按下就響，修正沒有聲音的問題'],
   ['2026.12.10.56', '聲音：嗶聲改成「播放音符」，點開是鋼琴鍵盤；新增開始播放音符、兒歌、音量、電腦說話'],
   ['2026.12.10.55', '點陣位置的座標數字改成滑鼠移上去才顯示'],
@@ -1545,7 +1546,7 @@ class SteerField extends Blockly.FieldNumber {
       panel.querySelector('.trail').setAttribute('d', d);
       panel.querySelector('.trailhead').setAttribute('d', head);
     };
-    const set = v => { this.setValue(Math.max(-100, Math.min(100, Math.round(v)))); if (this.htmlInput_) this.htmlInput_.value = steerText(Number(this.getValue())); draw(); };
+    const set = v => { const n = Math.max(-100, Math.min(100, Math.round(v))); if (this.setEditorValue_) this.setEditorValue_(n); else this.setValue(n); if (this.htmlInput_) this.htmlInput_.value = steerText(n); draw(); };
     const svg = panel.querySelector('.dial');
     const fromPointer = ev => { const b = svg.getBoundingClientRect(); const dx = ev.clientX - b.left - b.width / 2, dy = ev.clientY - b.top - b.height / 2; let a = Math.atan2(dx, -dy) * 180 / Math.PI; set(Math.max(-160, Math.min(160, a)) / 1.6); };
     svg.addEventListener('pointerdown', ev => { svg.setPointerCapture(ev.pointerId); fromPointer(ev); ev.preventDefault(); });
@@ -1680,15 +1681,17 @@ class NoteField extends Blockly.FieldNumber {
     Blockly.DropDownDiv.setColour(darker(col, 0.72), darker(col, 0.72));
     const v0 = Math.round(Number(this.getValue())) || 60;
     this.oct = Math.max(3, Math.min(5, Math.floor(v0 / 12) - 1));
+    let cur = v0;   // 目前選的音（自己記著，不靠編輯中的輸入框）
     const draw = () => {
-      const v = Math.round(Number(this.getValue())), base = (this.oct + 1) * 12;
+      const v = cur, base = (this.oct + 1) * 12;
       const whites = [0, 2, 4, 5, 7, 9, 11], blacks = [[1, 0], [3, 1], [6, 3], [8, 4], [10, 5]];
       let keys = whites.map((k, i) => `<button class="wk${base + k === v ? ' on' : ''}" data-n="${base + k}" style="left:${i * 40}px" aria-label="${OCT_NAME[this.oct]} ${SOLFA[k]}"><span>${SOLFA[k]}</span></button>`).join('');
       keys += blacks.map(([k, i]) => `<button class="bk${base + k === v ? ' on' : ''}" data-n="${base + k}" style="left:${i * 40 + 27}px" aria-label="${OCT_NAME[this.oct]} ${SOLFA[k]}"></button>`).join('');
       panel.innerHTML = `<div class="pianohead"><button class="oct" data-d="-1" ${this.oct <= 3 ? 'disabled' : ''} aria-label="低一組">◀</button><b>${OCT_NAME[this.oct]}</b><button class="oct" data-d="1" ${this.oct >= 5 ? 'disabled' : ''} aria-label="高一組">▶</button></div><div class="keys">${keys}</div><div class="pianonow">${SOLFA[((v % 12) + 12) % 12]}（${v}）</div>`;
       panel.querySelectorAll('.wk, .bk').forEach(k => k.addEventListener('pointerdown', ev => {
         ev.preventDefault(); ev.stopPropagation();
-        const n = +k.dataset.n; previewNote(n, 1); this.setValue(n);   // 試聽固定 1 秒 if (this.htmlInput_) this.htmlInput_.value = String(n); draw();
+        const n = +k.dataset.n; cur = n; previewNote(n, 0.5);   // 試聽固定 0.5 秒
+        if (this.setEditorValue_) this.setEditorValue_(n); else this.setValue(n); if (this.htmlInput_) this.htmlInput_.value = String(n); draw();
       }));
       panel.querySelectorAll('.oct').forEach(b => b.onclick = () => { this.oct = Math.max(3, Math.min(5, this.oct + +b.dataset.d)); draw(); });
     };
