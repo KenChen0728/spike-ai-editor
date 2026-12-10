@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10-1925">
+<meta name="app-version" content="2026.12.10-1930">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -133,6 +133,9 @@
   .wires circle { fill: #9aa0ad; }
   .wires { z-index: 2; }
   #hubDone .donebtns { margin-top: 14px; }
+  .probe { text-align: center; margin-top: 4px; }
+  .probebtn { font-size: 13px; border: 1.5px solid var(--line); background: #fff; color: var(--ink-2); border-radius: 999px; padding: 7px 16px; font-weight: 600; cursor: pointer; }
+  .probebtn:hover { background: #f4f5f7; } .probebtn:disabled { opacity: .5; cursor: default; }
   .bighub .pl.on { fill: #2f7de1; }
   .modal .sheet:focus { outline: none; }
   .donebtns .solid { background: var(--ink); color: #fff; }
@@ -376,6 +379,7 @@
             </svg>
             <div class="col right"><div class="port" data-p="1"></div><div class="port" data-p="3"></div><div class="port" data-p="5"></div></div>
           </div>
+          <div class="probe"><button class="probebtn" id="btnProbe">查哪幾格有程式（測試中，會借用第 19 格）</button></div>
           <div class="donebtns"><button class="solid" id="hubOk">完成</button></div>
         </div>
       </div>
@@ -526,6 +530,7 @@ renderSlot(0);
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.10-1930', '主機狀態加測試按鈕：上傳小程式到第 19 格，讓主機列出儲存的資料夾'],
   ['2026.12.10-1925', '主機狀態：修正顏色感測器資料長度（10 bytes），電量和 C～F 裝置恢復正常；角度改成度、壓力改成牛頓、馬達 0～359°'],
   ['2026.12.10-1915', '主機狀態：各連接埠資料累積顯示；原始資料寫進紀錄；拿掉查格子測試（主機不會透露）'],
   ['2026.12.10-1905', '主機狀態：裝置和主機字母之間畫連接線；加「查哪幾格有程式」測試按鈕'],
@@ -1227,6 +1232,54 @@ $('btnClearSlot').onclick = async () => {
     log(r[1] === 0 ? `已清空格子 ${slot}` : `格子 ${slot} 原本就是空的`);
   } catch (e) { toast('清空失敗：' + e.message); }
   busy = false;
+};
+
+// 實驗：上傳一個小程式到第 19 格，讓主機自己列出儲存空間裡的資料夾和檔案，印回網頁的紀錄區
+const PROBE_PY = `try:
+    import os
+except ImportError:
+    import uos as os
+count = [0]
+def walk(p, d):
+    try:
+        names = os.listdir(p)
+    except Exception as e:
+        print('LS-ERR', p, e)
+        return
+    print('LS-DIR', p, names)
+    if d >= 3:
+        return
+    for n in names:
+        if count[0] > 120:
+            return
+        count[0] += 1
+        q = (p if p.endswith('/') else p + '/') + n
+        try:
+            os.listdir(q)
+            walk(q, d + 1)
+        except Exception:
+            pass
+try:
+    print('LS-CWD', os.getcwd())
+except Exception as e:
+    print('LS-CWD-ERR', e)
+walk('/', 0)
+print('LS-DONE')
+`;
+$('btnProbe').onclick = async () => {
+  if (!connected || busy) return;
+  if (!confirm('會把一個小程式下載到第 19 格並執行，查完再清空第 19 格。第 19 格原本的程式會被刪掉，要繼續嗎？')) return;
+  busy = true; $('btnProbe').disabled = true;
+  log('查格子：上傳列檔案的小程式到第 19 格……');
+  try {
+    await uploadAndRun(19, PROBE_PY, true);
+    await new Promise(r => setTimeout(r, 4000));
+    try { await send([0x1E, 0x01, 19]); await waitFor(0x1F, 1500); } catch (_) {}
+    try { await send([0x46, 19]); await waitFor(0x47, 2000); } catch (_) {}
+    log('查格子：完成，第 19 格已清空。上面「主機訊息：LS-」開頭的就是結果');
+    toast('查完了，結果在「AI 模組」的紀錄區');
+  } catch (e) { log('查格子失敗：' + e.message); toast('查格子失敗：' + e.message); }
+  busy = false; $('btnProbe').disabled = false;
 };
 
 // =====================================================================
