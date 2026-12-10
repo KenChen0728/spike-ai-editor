@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.72">
+<meta name="app-version" content="2026.12.10.73">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -415,10 +415,18 @@
   .chips .chip { background: #fff !important; color: #6b2a6b; border-radius: 8px !important; padding: 3px 7px !important; font-size: 12.5px; font-weight: 800; line-height: 1.15; text-align: center; }
   .chips .chip small { display: block; font-size: 9.5px; font-weight: 600; color: #9a6a9a; }
   .chips .chip:hover { background: #ffe1e1 !important; text-decoration: line-through; }
-  .meltools { display: flex; gap: 6px; align-items: center; margin-top: 10px; font-size: 14px; }
+  .meltools { display: flex; gap: 5px; align-items: center; margin-top: 10px; font-size: 14px; }
   .meltools .lab { opacity: .8; }
   .meltools .grow { flex: 1; }
-  .meltools button { background: rgba(255,255,255,.16) !important; color: #fff; border-radius: 999px !important; padding: 6px 11px !important; font-size: 14px; font-weight: 700; }
+  .meltools button, .melshare button, .melimp button { white-space: nowrap; }
+  .meltools .lab { white-space: nowrap; }
+  .melshare { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+  .melshare .grow { flex: 1; }
+  .melshare button, .melimp button { background: rgba(255,255,255,.16) !important; color: #fff; border-radius: 999px !important; padding: 5px 11px !important; font-size: 13px; font-weight: 700; }
+  .melshare .del { background: rgba(229,72,77,.85) !important; }
+  .melimp { display: flex; gap: 6px; margin-top: 8px; }
+  .melimp input { flex: 1; font: inherit; font-size: 13.5px; padding: 6px 12px; border-radius: 999px; border: none; outline: none; color: #333; }
+  .meltools button { background: rgba(255,255,255,.16) !important; color: #fff; border-radius: 999px !important; padding: 6px 10px !important; font-size: 14px; font-weight: 700; }
   .meltools button:hover { background: rgba(255,255,255,.28) !important; }
   .meltools .beat.on { background: #fff !important; color: #6b2a6b; }
   .meltools .play { background: #ffe066 !important; color: #5a3a00; }
@@ -846,6 +854,7 @@ const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
   // 版本號改成「日期.當天第幾版」，不再用時間
+  ['2026.12.10.73', '旋律：可以從我的旋律刪掉；複製分享碼、匯入分享碼；按鈕文字不再擠到下一行'],
   ['2026.12.10.72', '旋律：「★ 存起來」存進我的旋律（跟著作品檔一起存），其他積木也能選；文字放大'],
   ['2026.12.10.71', '旋律：黃線游標可以在中間插入音符和休止符；試聽時白線跟著跑、正在播的音和琴鍵會亮'],
   ['2026.12.10.70', '旋律試聽：按清空、刪除、換兒歌或關掉面板都會停；播放時按鈕變「停止」'],
@@ -1830,9 +1839,11 @@ class MelodyField extends PickField {
       const secs = Math.round(beats * BEAT_MS / 100) / 10;
       const chips = `<svg class="roll" viewBox="0 0 ${RW} ${RH}" width="${RW}" height="${RH}"><rect class="hit" x="0" y="0" width="${RW}" height="${RH}" fill="transparent"/>${bars}<line class="cursor" x1="${cx}" y1="2" x2="${cx}" y2="${RH - 2}" stroke="#ffe066" stroke-width="2.5" stroke-linecap="round"/><line class="playhead" x1="0" y1="0" x2="0" y2="${RH}" stroke="#fff" stroke-width="2" opacity="0"/></svg>`
         + `<div class="rollinfo">${notes.length ? `${notes.length} 個音，大約 ${secs} 秒。<span class="pv">黃線</span>是新的音要放的位置，點音條可以移動黃線` : '按下面的琴鍵，一個一個把音加進來'}</div>`;
-      panel.innerHTML = `<div class="melhead"><input class="melname" value="${name.replace(/"/g, '&quot;')}" maxlength="12" aria-label="旋律名稱"><button class="store" title="存進「我的旋律」，之後其他積木也能選">★ 存起來</button><select class="preset" aria-label="選一首旋律"><option value="">選一首旋律…</option>${Object.keys(myMelodies).length ? `<optgroup label="我的旋律">${Object.keys(myMelodies).map(k => `<option value="my:${k.replace(/"/g, '&quot;')}">${k}</option>`).join('')}</optgroup>` : ''}<optgroup label="兒歌">${PRESETS.map(([t, k]) => `<option value="${k}">${t}</option>`).join('')}</optgroup></select></div>`
+      panel.innerHTML = `<div class="melhead"><input class="melname" value="${name.replace(/"/g, '&quot;')}" maxlength="12" aria-label="旋律名稱"><button class="store" title="存進「我的旋律」，之後其他積木也能選">${name in myMelodies ? '★ 更新' : '★ 存起來'}</button><select class="preset" aria-label="選一首旋律"><option value="">選一首旋律…</option>${Object.keys(myMelodies).length ? `<optgroup label="我的旋律">${Object.keys(myMelodies).map(k => `<option value="my:${k.replace(/"/g, '&quot;')}">${k}</option>`).join('')}</optgroup>` : ''}<optgroup label="兒歌">${PRESETS.map(([t, k]) => `<option value="${k}">${t}</option>`).join('')}</optgroup></select></div>`
+        + `<div class="melshare">${name in myMelodies ? '<button class="del">從我的旋律刪掉</button>' : ''}<span class="grow"></span><button class="copy" title="複製一段文字，貼給別人（LINE、Email）就能匯入">複製分享碼</button><button class="imp">匯入分享碼</button></div>`
+        + (this.importing ? `<div class="melimp"><input class="impin" placeholder="把別人給的分享碼貼在這裡"><button class="impok">加入</button></div>` : '')
         + `<div class="chips">${chips}</div>`
-        + `<div class="meltools"><span class="lab">每個音</span>${[[0.5, '半拍'], [1, '1 拍'], [2, '2 拍']].map(([b, t]) => `<button class="beat${this.beat === b ? ' on' : ''}" data-b="${b}">${t}</button>`).join('')}<button class="rest">加休止</button><span class="grow"></span><button class="undo">刪掉黃線前的音</button><button class="clear">清空</button><button class="play">${melodyPlaying() ? '■ 停止' : '▶ 試聽'}</button></div>`
+        + `<div class="meltools"><span class="lab">每個音</span>${[[0.5, '半拍'], [1, '1 拍'], [2, '2 拍']].map(([b, t]) => `<button class="beat${this.beat === b ? ' on' : ''}" data-b="${b}">${t}</button>`).join('')}<button class="rest">休止符</button><span class="grow"></span><button class="undo" title="刪掉黃線前面那個音">⌫ 刪除</button><button class="clear">清空</button><button class="play">${melodyPlaying() ? '■ 停止' : '▶ 試聽'}</button></div>`
         + `<div class="pianopanel"><div class="octheads" style="width:${21 * W}px">${heads}</div><div class="keys" style="width:${21 * W}px">${keys}</div></div>`;
       const nm = panel.querySelector('.melname');
       nm.addEventListener('input', () => { name = nm.value.trim() || '我的旋律'; save(); });
@@ -1842,6 +1853,29 @@ class MelodyField extends PickField {
         if (k.startsWith('my:')) { name = k.slice(3); notes = parseMelody(`x|${myMelodies[name]}`).notes; }
         else { notes = SONGS[k].map(x => x.slice()); name = PRESETS.find(p => p[1] === k)[0]; }
         cur = notes.length; save(); draw();
+      };
+      // 分享碼：「名稱|音符:拍數 …」整段文字，貼給別人就能匯入
+      panel.querySelector('.copy').onclick = async () => {
+        if (!notes.length) { toast('先加幾個音再複製'); return; }
+        try { await navigator.clipboard.writeText(melodyStr(name, notes)); toast(`「${name}」的分享碼複製好了，貼給別人就能匯入`); } catch (_) { toast('複製失敗，請再試一次'); }
+      };
+      panel.querySelector('.imp').onclick = () => { this.importing = !this.importing; draw(); const i = panel.querySelector('.impin'); if (i) i.focus(); };
+      const ok = panel.querySelector('.impok');
+      if (ok) {
+        const inp = panel.querySelector('.impin');
+        inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') ok.click(); });
+        ok.onclick = () => {
+          const t = inp.value.trim(), m = parseMelody(t);
+          if (!t.includes('|') || !m.notes.length || m.notes.some(([n, d]) => !(n >= 0 && n <= 127) || !(d > 0 && d <= 8))) { toast('這段分享碼看不懂，請確認有完整複製'); return; }
+          stopMelody(); name = m.name; notes = m.notes; cur = notes.length; this.importing = false;
+          myMelodies[name] = melodyStr(name, notes).split('|')[1]; saveMyMelodies(); save(); draw();
+          toast(`匯入「${name}」，也存進我的旋律了`);
+        };
+      }
+      const del = panel.querySelector('.del');
+      if (del) del.onclick = async () => {
+        if (!await askConfirm({ title: `從我的旋律刪掉「${name}」？`, body: '只是從清單拿掉，這塊積木裡的旋律不會不見。', ok: '刪掉' })) return;
+        delete myMelodies[name]; saveMyMelodies(); toast(`「${name}」已經從我的旋律刪掉`);
       };
       panel.querySelector('.store').onclick = () => {
         if (!notes.length) { toast('先加幾個音再存'); return; }
