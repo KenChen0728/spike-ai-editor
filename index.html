@@ -234,7 +234,7 @@
   <label class="txtbtn" style="cursor:pointer">開啟<input type="file" id="fileOpen" accept=".json" hidden></label>
   <button class="txtbtn" id="btnSave">儲存</button>
   <button class="txtbtn" id="btnCode">Python</button>
-  <button class="txtbtn on" id="btnDrawer">AI 模組</button>
+  <button class="txtbtn" id="btnDrawer">AI 模組</button>
 </div>
 
 <div class="stage">
@@ -330,7 +330,7 @@
     </div>
   </div>
 
-  <aside class="drawer" id="drawer">
+  <aside class="drawer" id="drawer" hidden>
     <div class="drawer-scroll">
       <div class="dhead">
         <span class="eye"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M2 12c3-5 7-7.5 10-7.5S19 7 22 12c-3 5-7 7.5-10 7.5S5 17 2 12z" fill="#fff"/><circle cx="12" cy="12" r="4" fill="#ffcf00"/><circle cx="12" cy="12" r="1.8" fill="#2b2f3a"/></svg></span>
@@ -1206,8 +1206,11 @@ function migrate(json) {
     saved.classes.forEach(c => addClass(c.name, c.id));
     nextId = saved.nextId || nextId;
   } else { addClass('類別 1'); addClass('類別 2'); addClass('沒有東西'); }
-  try { Blockly.serialization.workspaces.load(saved && saved.ws ? migrate(saved.ws) : STARTER, ws); }
-  catch (e) { log('⚠ 載入上次的積木失敗，改用範例'); Blockly.serialization.workspaces.load(STARTER, ws); }
+  // 預設是空白工作區；有上次留下的積木才載入
+  if (saved && saved.ws) {
+    try { Blockly.serialization.workspaces.load(migrate(saved.ws), ws); }
+    catch (e) { log('⚠ 上次的積木載入失敗，改成空白工作區'); ws.clear(); }
+  }
   setConn(false);
   if (!navigator.bluetooth) log('⚠ 這個瀏覽器不能用藍牙，請用電腦版 Chrome 或 Edge');
   // 不自動開相機：需要 AI 時才按「開啟相機」，避免每次打開都跳出權限詢問
