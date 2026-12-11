@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.14">
+<meta name="app-version" content="2026.12.11.15">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -937,6 +937,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.15', '我的積木：編輯後積木上打的數字不會不見'],
   ['2026.12.11.14', '加入「我的積木」（製作新的積木、數字或文字和是非輸入格、右鍵編輯）和「新作品」按鈕'],
   ['2026.12.11.13', '重新整理後作品名稱也會留著'],
   ['2026.12.11.12', '建立變數、改名、刪除變數改用編輯器自己的視窗（不是瀏覽器的輸入框）'],
@@ -2862,15 +2863,19 @@ Blockly.Blocks['my_call'] = {
   loadExtraState(st) { this.pid = st.pid; this.parts = st.parts || []; this.updateShape(); },
   updateShape() {
     // 保留已經接上的積木（依參數 id），重新排一次
-    const keep = {};
-    this.inputList.forEach(i => { if (i.connection && i.connection.targetBlock() && !i.connection.targetBlock().isShadow()) keep[i.name] = i.connection.targetBlock(); });
+    const keep = {}, shadows = {};
+    this.inputList.forEach(i => {
+      if (!i.connection) return;
+      const sh = i.connection.getShadowState && i.connection.getShadowState(true); if (sh) shadows[i.name] = sh;   // 打在白色橢圓裡的字也要留著
+      if (i.connection.targetBlock() && !i.connection.targetBlock().isShadow()) keep[i.name] = i.connection.targetBlock();
+    });
     Object.values(keep).forEach(b => b.unplug(false));
     [...this.inputList].forEach(i => this.removeInput(i.name));
     let row = 0;
     this.parts.forEach(x => {
       if (x.t === 'label') { this.appendDummyInput('L' + (row++)).appendField(x.text); return; }
-      const inp = this.appendValueInput('A_' + x.id).setCheck(x.t === 'bool' ? 'Boolean' : null);
-      if (x.t !== 'bool' && inp.connection && !this.isInsertionMarker()) inp.connection.setShadowState({ type: 'txt', fields: { TEXT: '' } });
+      const name = 'A_' + x.id, inp = this.appendValueInput(name).setCheck(x.t === 'bool' ? 'Boolean' : null);
+      if (x.t !== 'bool' && inp.connection && !this.isInsertionMarker()) inp.connection.setShadowState(shadows[name] || { type: 'txt', fields: { TEXT: '' } });
     });
     for (const [name, b] of Object.entries(keep)) { const inp = this.getInput(name); if (inp && inp.connection) try { inp.connection.connect(b.outputConnection); } catch (_) {} }
   },
@@ -2931,7 +2936,7 @@ function openMyDialog(defBlock) {
       const el = document.createElement('span'); el.className = 'mbpart ' + x.t;
       const inp = document.createElement('input'); inp.value = x.t === 'label' ? x.text : x.name;
       inp.setAttribute('aria-label', x.t === 'label' ? '文字' : (x.t === 'bool' ? '是非輸入格名稱' : '數字或文字輸入格名稱'));
-      const fit = () => { inp.style.width = Math.max(3, [...inp.value].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 2 : 1), 0) + 1) + 'ch'; };
+      const fit = () => { inp.style.width = Math.max(3, [...inp.value].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 2.2 : 1.1), 0) + 1.5) + 'ch'; };
       fit();
       inp.oninput = () => { if (x.t === 'label') x.text = inp.value; else x.name = inp.value; fit(); };
       inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); accept(); } };
