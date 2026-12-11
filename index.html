@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.13">
+<meta name="app-version" content="2026.12.11.14">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -163,6 +163,24 @@
   .cfminput { display: block; width: 100%; box-sizing: border-box; margin-top: 12px; font: inherit; font-size: 16px; padding: 10px 14px; border: 2px solid #d3d7de; border-radius: 12px; color: var(--ink); background: #fff; }
   .cfminput:focus { outline: none; border-color: var(--ink); }
   .cfminput[hidden] { display: none; }
+  /* 我的積木：製作視窗 */
+  .mbbox { width: min(640px, 100%); }
+  .mbstage { background: #f4f5f7; border-radius: 14px; padding: 28px 16px; margin-top: 12px; display: flex; justify-content: center; }
+  .mbblock { background: #ff6680; border: 1px solid #e0566e; border-radius: 10px; padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; }
+  .mbpart { position: relative; display: inline-flex; }
+  .mbpart input { font: inherit; font-size: 16px; font-weight: 700; border: none; outline: none; padding: 6px 10px; min-width: 2.5em; }
+  .mbpart.label input { background: transparent; color: #fff; border-bottom: 2px dashed rgba(255,255,255,.7); padding: 4px 2px; }
+  .mbpart.num input { background: #fff; color: var(--ink); border-radius: 999px; }
+  .mbpart.bool input { background: #e0566e; color: #fff; clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%); padding: 6px 20px; }
+  .mbpart .del { position: absolute; top: -12px; right: -10px; width: 22px; height: 22px; border-radius: 50%; border: none; background: var(--ink); color: #fff; font-size: 13px; line-height: 22px; cursor: pointer; display: none; padding: 0; }
+  .mbpart:focus-within .del, .mbpart:hover .del { display: block; }
+  .mbadd { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+  .mbopt { display: inline-flex; align-items: center; gap: 8px; border: 1.5px solid #c7cbd3; background: #fff; border-radius: 12px; padding: 10px 16px; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); cursor: pointer; white-space: nowrap; }
+  .mbopt:hover { background: #fff0f3; border-color: #ff6680; }
+  .mbic { display: inline-block; width: 30px; height: 18px; background: #fff; border: 2px solid #ff6680; }
+  .mbic.oval { border-radius: 999px; }
+  .mbic.hex { background: #ff6680; border: none; clip-path: polygon(7px 0, 23px 0, 30px 50%, 23px 100%, 7px 100%, 0 50%); }
+  .mbic.lbl { border: none; background: none; color: #ff6680; font-weight: 900; width: auto; height: auto; }
   .cfmbtns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
   .ugbox { width: min(520px, 100%); }
   .ugsteps { margin: 12px 0 6px; padding-left: 22px; font-size: 14px; line-height: 1.7; color: var(--ink); }
@@ -482,6 +500,7 @@
   <span class="appname">SPIKE AI 積木編輯器</span>
   <input class="projname" id="projName" value="未命名作品" aria-label="作品名稱">
   <span class="spacer"></span>
+  <button class="txtbtn" id="btnNew">新作品</button>
   <label class="txtbtn" style="cursor:pointer">開啟<input type="file" id="fileOpen" accept=".json" hidden></label>
   <button class="txtbtn" id="btnSave">儲存</button>
   <button class="txtbtn" id="btnCode">Python</button>
@@ -513,6 +532,18 @@
         </ol>
         <p class="ugtip">上課前可以先把全部主機都接一次官方 App，確認都是新的。</p>
         <div class="cfmbtns"><button class="ghostbtn" id="ugClose">關閉</button><a class="solidbtn ugopen" href="https://spike.legoeducation.com" target="_blank" rel="noopener">打開官方 SPIKE App（網頁版）</a></div>
+      </div>
+    </div>
+    <div class="cfm" id="mbDlg" hidden role="dialog" aria-modal="true" aria-labelledby="mbTitle">
+      <div class="cfmbox mbbox">
+        <h3 id="mbTitle">製作新的積木</h3>
+        <div class="mbstage"><div class="mbblock" id="mbParts"></div></div>
+        <div class="mbadd">
+          <button class="mbopt" id="mbAddNum"><span class="mbic oval"></span>數字或文字</button>
+          <button class="mbopt" id="mbAddBool"><span class="mbic hex"></span>是非</button>
+          <button class="mbopt" id="mbAddLabel"><span class="mbic lbl">字</span>文字</button>
+        </div>
+        <div class="cfmbtns"><button class="ghostbtn" id="mbNo">取消</button><button class="solidbtn" id="mbYes">確定</button></div>
       </div>
     </div>
     <div class="cfm" id="cfm" hidden role="alertdialog" aria-modal="true" aria-labelledby="cfmTitle" aria-describedby="cfmBody">
@@ -906,6 +937,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.14', '加入「我的積木」（製作新的積木、數字或文字和是非輸入格、右鍵編輯）和「新作品」按鈕'],
   ['2026.12.11.13', '重新整理後作品名稱也會留著'],
   ['2026.12.11.12', '建立變數、改名、刪除變數改用編輯器自己的視窗（不是瀏覽器的輸入框）'],
   ['2026.12.11.11', '把積木從一串裡拉出來時不會再晃一下'],
@@ -1415,6 +1447,7 @@ const rep = (o, colour) => deco(Object.assign({ output: 'Number', colour, inputs
 const bool = (o, colour) => deco(Object.assign({ output: 'Boolean', colour, inputsInline: true }, o));
 const hat = (o, colour) => withIcon(Object.assign({ nextStatement: null, colour, inputsInline: true }, o));
 const HATS = ['evt_start', 'evt_button', 'evt_color', 'evt_distance', 'evt_force', 'ai_when'];
+const ROOTS = [...HATS, 'my_def'];   // 會被執行的積木串的開頭（我的積木的「定義」也算）
 
 // =====================================================================
 // 官方樣式的選擇器：點開不是文字清單，而是圖像面板（照 SPIKE App 截圖）
@@ -1598,7 +1631,7 @@ const mixWhite = (hex, k) => '#' + [1, 3, 5].map(i => { const c = parseInt(hex.s
 // 目前的移動馬達：有「將移動馬達設為」就照它，沒有就用插著的兩顆，再沒有就 A+B
 const currentPair = () => {
   try {
-    const b = ws.getAllBlocks(false).find(x => x.type === 'mv_pair' && x.isEnabled() && HATS.includes(x.getRootBlock().type));
+    const b = ws.getAllBlocks(false).find(x => x.type === 'mv_pair' && x.isEnabled() && ROOTS.includes(x.getRootBlock().type));
     if (b) return b.getFieldValue('PAIR').split('+');
     const m = motorPorts().sort(); if (m.length === 2) return m;
   } catch (_) {}
@@ -2205,7 +2238,8 @@ F['snd_say_wait'] = b => { need.add('runloop'); return `_said[0] = False\nprint(
 // 控制
 // 「停止」積木用：每段程式堆疊執行時拿一個號碼，被停止時號碼會變，迴圈和等待時檢查到就結束這段
 let curTask = '';
-const CHK = () => `_chk('${curTask}', _tok)\n`;
+const ME = () => curTask ? `'${curTask}'` : '_me';   // 在「定義」裡面時，用呼叫它的那段程式的名字
+const CHK = () => `_chk(${ME()}, _tok)\n`;
 F['ctl_wait'] = b => { need.add('runloop'); return `await runloop.sleep_ms(int((${V(b, 'S', '1')}) * 1000))\n${CHK()}`; };
 F['ctl_repeat'] = b => { need.add('runloop'); return `for _i in range(int(${V(b, 'N', '10')})):\n${body(b, 'DO')}${G.INDENT}await runloop.sleep_ms(1)\n${G.INDENT}${CHK()}`; };
 F['ctl_forever'] = b => { need.add('runloop'); return `while True:\n${body(b, 'DO')}${G.INDENT}await runloop.sleep_ms(10)\n${G.INDENT}${CHK()}`; };
@@ -2221,7 +2255,7 @@ F['ctl_stop'] = b => {
   if (m === 'THIS') return `raise _StopStack\n`;
   return `_stop_tasks(_ALL)\nraise _StopStack\n`;
 };
-F['ctl_stop_others'] = () => `_stop_tasks([t for t in _ALL if t != '${curTask}'])\n`;
+F['ctl_stop_others'] = () => `_stop_tasks([t for t in _ALL if t != ${ME()}])\n`;
 // 感測器
 F['sen_color_is'] = b => { need.add('color_sensor'); need.add('color'); need.add('port'); return [`(color_sensor.color(${P(b.getFieldValue('P'))}) == color.${b.getFieldValue('C')})`, O.RELATIONAL]; };
 F['sen_reflect'] = b => { need.add('color_sensor'); need.add('port'); return [`color_sensor.reflection(${P(b.getFieldValue('P'))})`, O.FUNCTION_CALL]; };
@@ -2266,6 +2300,15 @@ function generatePython(ws) {
     }
     // 條件成立時執行一次，等條件消失後才能再觸發
     fn += `async def ${name}():\n${glob}${G.INDENT}while True:\n${G.INDENT}${G.INDENT}await runloop.until(lambda: ${cond})\n${ind2(inner)}${G.INDENT}${G.INDENT}await runloop.until(lambda: not (${cond}))\n\n`;
+  });
+  // 我的積木：每個「定義」變成一個 async 函式；_me、_tok 是呼叫它的那段程式（「停止」積木要用）
+  ws.getTopBlocks(true).forEach(d => {
+    if (d.type !== 'my_def' || (d.isEnabled && !d.isEnabled())) return;
+    curTask = '';
+    const args = d.parts.filter(x => x.t !== 'label').map((x, i) => '_a' + i);
+    const next = d.getNextBlock();
+    const raw = next ? G.blockToCode(next) : '';
+    fn = `async def ${myFn(d.pid)}(_me, _tok${args.map(a => ', ' + a).join('')}):\n${glob}${G.prefixLines(raw || 'pass\n', G.INDENT)}\n` + fn;
   });
   let user = G.finish(fn);
   // ---- 檔頭 ----
@@ -2320,6 +2363,7 @@ const toolbox = {
       S('logic_compare', { A: n(0), B: n(100) }), S('logic_operation'), S('logic_negate'),
       S('math_modulo', { DIVIDEND: n(10), DIVISOR: n(3) }), S('math_round', { NUM: n(3.5) }), S('op_join', { A: txt('蘋果'), B: txt('香蕉') })] },
     { kind: 'category', name: '變數', colour: '#ff8c1a', custom: 'VARIABLE' },
+    { kind: 'category', name: '我的積木', colour: '#ff6680', custom: 'MYBLOCKS' },
     { kind: 'category', name: 'AI', colour: C.ai, contents: [L('AI'), S('ai_when'), S('ai_is')] },
   ]
 };
@@ -2515,7 +2559,7 @@ $('btnRun').onclick = () => runProgram(true);
 // 用了移動積木卻沒放「將移動馬達設為」：主機上剛好插兩顆馬達就自動用那兩顆
 function pickAutoPair() {
   // 只看有接在「當…」底下的積木（散在旁邊的不會被執行）
-  const all = ws.getAllBlocks(false).filter(b => b.isEnabled() && HATS.includes(b.getRootBlock().type));
+  const all = ws.getAllBlocks(false).filter(b => b.isEnabled() && ROOTS.includes(b.getRootBlock().type));
   const usesMove = all.some(b => b.type.startsWith('mv_') && b.type !== 'mv_pair' && b.type !== 'mv_speed');
   if (!usesMove || all.some(b => b.type === 'mv_pair') || !connected) return '';
   const m = motorPorts().sort();
@@ -2787,6 +2831,157 @@ $('fileOpen').onchange = async e => {
     log(`已開啟專案（${classes.length} 類）`);
   } catch (err) { log('⚠ 開啟失敗：' + err.message); }
   e.target.value = '';
+};
+
+// =====================================================================
+// 我的積木（照 SPIKE／Scratch 的 My Blocks）：「製作新的積木」→ 定義 ＋ 呼叫
+// parts：[{t:'label', text}, {t:'num'|'bool', id, name}]；呼叫積木自己也存一份 parts，開檔時不用等定義先載入
+// =====================================================================
+const MY = '#ff6680', MY_DARK = '#e0566e';
+const myFn = pid => '_my_' + String(pid).replace(/[^A-Za-z0-9_]/g, '');
+const myNewId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const myDefs = () => ws.getTopBlocks(false).filter(b => b.type === 'my_def');
+const myLabel = parts => parts.map(x => x.t === 'label' ? x.text : `(${x.name})`).join(' ');
+Blockly.Blocks['my_def'] = {
+  init() { this.pid = myNewId(); this.parts = [{ t: 'label', text: '積木名稱' }]; this.setColour(MY); this.setNextStatement(true); this.setInputsInline(true); this.render_parts(); },
+  saveExtraState() { return { pid: this.pid, parts: this.parts }; },
+  loadExtraState(st) { this.pid = st.pid || myNewId(); this.parts = st.parts || []; this.render_parts(); },
+  render_parts() {
+    [...this.inputList].forEach(i => this.removeInput(i.name));
+    const row = this.appendDummyInput('HEAD').appendField('定義');
+    this.parts.forEach(x => row.appendField(x.t === 'label' ? x.text : (x.t === 'bool' ? `‹ ${x.name} ›` : `( ${x.name} )`)));
+  },
+  customContextMenu(opts) {
+    if (this.isInFlyout) return;
+    opts.unshift({ text: '編輯', enabled: true, callback: () => openMyDialog(this) });
+  },
+};
+Blockly.Blocks['my_call'] = {
+  init() { this.pid = ''; this.parts = []; this.setColour(MY); this.setPreviousStatement(true); this.setNextStatement(true); this.setInputsInline(true); },
+  saveExtraState() { return { pid: this.pid, parts: this.parts }; },
+  loadExtraState(st) { this.pid = st.pid; this.parts = st.parts || []; this.updateShape(); },
+  updateShape() {
+    // 保留已經接上的積木（依參數 id），重新排一次
+    const keep = {};
+    this.inputList.forEach(i => { if (i.connection && i.connection.targetBlock() && !i.connection.targetBlock().isShadow()) keep[i.name] = i.connection.targetBlock(); });
+    Object.values(keep).forEach(b => b.unplug(false));
+    [...this.inputList].forEach(i => this.removeInput(i.name));
+    let row = 0;
+    this.parts.forEach(x => {
+      if (x.t === 'label') { this.appendDummyInput('L' + (row++)).appendField(x.text); return; }
+      const inp = this.appendValueInput('A_' + x.id).setCheck(x.t === 'bool' ? 'Boolean' : null);
+      if (x.t !== 'bool' && inp.connection && !this.isInsertionMarker()) inp.connection.setShadowState({ type: 'txt', fields: { TEXT: '' } });
+    });
+    for (const [name, b] of Object.entries(keep)) { const inp = this.getInput(name); if (inp && inp.connection) try { inp.connection.connect(b.outputConnection); } catch (_) {} }
+  },
+};
+Blockly.Blocks['my_arg'] = {
+  init() { this.pid = ''; this.aid = ''; this.aname = ''; this.bool = false; this.setColour(MY); this.setOutput(true, null); this.appendDummyInput('N').appendField('', 'NAME'); },
+  saveExtraState() { return { pid: this.pid, aid: this.aid, name: this.aname, bool: this.bool }; },
+  loadExtraState(st) { this.pid = st.pid; this.aid = st.aid; this.aname = st.name; this.bool = !!st.bool; this.setOutput(true, this.bool ? 'Boolean' : null); this.setFieldValue(this.aname, 'NAME'); },
+};
+F['my_call'] = b => {
+  const d = myDefs().find(x => x.pid === b.pid);
+  if (!d) return '';   // 定義被刪掉了，就不做事
+  const args = d.parts.filter(x => x.t !== 'label').map(x => {
+    if (x.t === 'bool') return V(b, 'A_' + x.id, 'False');
+    const t = b.getInputTargetBlock('A_' + x.id);
+    if (t && t.type === 'txt') { const v = String(t.getFieldValue('TEXT')).trim(); return /^-?\d+(\.\d+)?$/.test(v) ? v : G.quote_(t.getFieldValue('TEXT')); }
+    return V(b, 'A_' + x.id, "''");
+  });
+  return `await ${myFn(d.pid)}(${ME()}, _tok${args.map(a => ', ' + a).join('')})\n`;
+};
+F['my_arg'] = b => {
+  const d = b.getRootBlock();
+  if (d.type !== 'my_def' || d.pid !== b.pid) return [b.bool ? 'False' : '0', O.ATOMIC];   // 拿到「定義」外面用就沒有值
+  const i = d.parts.filter(x => x.t !== 'label').findIndex(x => x.id === b.aid);
+  return [i < 0 ? (b.bool ? 'False' : '0') : '_a' + i, O.ATOMIC];
+};
+// 工具箱「我的積木」：製作按鈕＋每個定義的呼叫積木＋它的參數
+ws.registerToolboxCategoryCallback('MYBLOCKS', () => {
+  const list = [{ kind: 'label', text: '我的積木' }, { kind: 'button', text: '製作新的積木', callbackkey: 'MAKE_MYBLOCK' }];
+  myDefs().forEach(d => {
+    list.push({ kind: 'block', type: 'my_call', extraState: { pid: d.pid, parts: d.parts } });
+    const args = d.parts.filter(x => x.t !== 'label');
+    if (args.length) {
+      list.push({ kind: 'label', text: `↳ 放在「定義 ${myLabel(d.parts.filter(x => x.t === 'label'))}」裡面用`, 'web-class': 'subLabel' });
+      args.forEach(x => list.push({ kind: 'block', type: 'my_arg', extraState: { pid: d.pid, aid: x.id, name: x.name, bool: x.t === 'bool' } }));
+    }
+  });
+  return list;
+});
+ws.registerButtonCallback('MAKE_MYBLOCK', () => openMyDialog(null));
+// 參數改名或刪掉時，「定義」裡的參數積木也跟著改
+function syncMyBlocks(d) {
+  ws.getAllBlocks(false).forEach(b => {
+    if (b.type === 'my_call' && b.pid === d.pid) { b.parts = JSON.parse(JSON.stringify(d.parts)); b.updateShape(); }
+    if (b.type === 'my_arg' && b.pid === d.pid) { const x = d.parts.find(p => p.id === b.aid); if (x) { b.aname = x.name; b.setFieldValue(x.name, 'NAME'); } }
+  });
+}
+// 「製作新的積木」視窗：像官方一樣，中間是積木預覽，下面加輸入格或文字
+function openMyDialog(defBlock) {
+  closeBlocklyPopups();
+  const box = $('mbDlg'), wrap = $('mbParts');
+  let parts = defBlock ? JSON.parse(JSON.stringify(defBlock.parts)) : [{ t: 'label', text: '積木名稱' }];
+  $('mbTitle').textContent = defBlock ? '編輯積木' : '製作新的積木';
+  let focusIdx = 0;
+  const draw = () => {
+    wrap.innerHTML = '';
+    parts.forEach((x, i) => {
+      const el = document.createElement('span'); el.className = 'mbpart ' + x.t;
+      const inp = document.createElement('input'); inp.value = x.t === 'label' ? x.text : x.name;
+      inp.setAttribute('aria-label', x.t === 'label' ? '文字' : (x.t === 'bool' ? '是非輸入格名稱' : '數字或文字輸入格名稱'));
+      const fit = () => { inp.style.width = Math.max(3, [...inp.value].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 2 : 1), 0) + 1) + 'ch'; };
+      fit();
+      inp.oninput = () => { if (x.t === 'label') x.text = inp.value; else x.name = inp.value; fit(); };
+      inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); accept(); } };
+      const del = document.createElement('button'); del.className = 'del'; del.type = 'button'; del.textContent = '✕'; del.setAttribute('aria-label', '刪掉這格');
+      del.onmousedown = e => e.preventDefault();
+      del.onclick = () => { parts.splice(i, 1); focusIdx = Math.min(i, parts.length - 1); draw(); };
+      el.append(inp, del); wrap.appendChild(el);
+      if (i === focusIdx) setTimeout(() => { inp.focus(); inp.select(); }, 0);
+    });
+  };
+  const count = t => parts.filter(x => x.t === t).length + 1;
+  $('mbAddNum').onclick = () => { parts.push({ t: 'num', id: myNewId(), name: '數字或文字' + count('num') }); focusIdx = parts.length - 1; draw(); };
+  $('mbAddBool').onclick = () => { parts.push({ t: 'bool', id: myNewId(), name: '是非' + count('bool') }); focusIdx = parts.length - 1; draw(); };
+  $('mbAddLabel').onclick = () => { parts.push({ t: 'label', text: '文字' }); focusIdx = parts.length - 1; draw(); };
+  const close = () => { box.hidden = true; box.onkeydown = null; };
+  const accept = () => {
+    parts = parts.filter(x => x.t !== 'label' || x.text.trim());
+    parts.forEach((x, i) => { if (x.t !== 'label' && !x.name.trim()) x.name = x.t === 'bool' ? '是非' : '數字或文字'; });
+    if (!parts.length) { parts = [{ t: 'label', text: '積木名稱' }]; draw(); return; }
+    close();
+    Blockly.Events.setGroup(true);
+    try {
+      if (defBlock) { defBlock.parts = parts; defBlock.render_parts(); syncMyBlocks(defBlock); }
+      else {
+        const m = ws.getMetricsManager().getViewMetrics(true);
+        Blockly.serialization.blocks.append({ type: 'my_def', extraState: { pid: myNewId(), parts }, x: m.left + 60, y: m.top + 60 }, ws);
+      }
+    } finally { Blockly.Events.setGroup(false); }
+    ws.getToolbox() && ws.getToolbox().refreshSelection();
+  };
+  $('mbYes').onclick = accept; $('mbNo').onclick = close;
+  box.onclick = e => { if (e.target === box) close(); };
+  box.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  box.hidden = false; draw();
+}
+// 刪掉「定義」：還有地方在用就先問（官方是直接不給刪）
+ws.addChangeListener(e => {
+  if (e.type !== Blockly.Events.BLOCK_DELETE || !e.oldJson || e.oldJson.type !== 'my_def') return;
+  const pid = e.oldJson.extraState && e.oldJson.extraState.pid;
+  const used = ws.getAllBlocks(false).filter(b => b.type === 'my_call' && b.pid === pid);
+  if (used.length) toast(`這個積木還有 ${used.length} 個地方在用，那些積木現在不會做事`);
+  ws.getToolbox() && ws.getToolbox().refreshSelection();
+});
+// 新作品
+$('btnNew').onclick = async () => {
+  if (ws.getAllBlocks(false).length > 1 && !(await askConfirm({ title: '要開新作品嗎？', body: '畫面上的積木會清掉，要留著的話先按「儲存」。', ok: '開新作品' }))) return;
+  ws.clear();
+  Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [{ type: 'evt_start', x: 40, y: 150 }] } }, ws);
+  $('projName').value = '未命名作品'; autoSave();
+  requestAnimationFrame(placeBlocks);
 };
 
 // =====================================================================
