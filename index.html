@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.7">
+<meta name="app-version" content="2026.12.11.8">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -881,6 +881,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.8', '修正「重複執行」拖進積木中間吸不上去'],
   ['2026.12.11.7', '「重複執行」可以拖進一串積木中間，下面的積木會自動包進去'],
   ['2026.12.11.6', '右鍵「複製」連下面接著的積木一起複製，放在旁邊不疊在上面'],
   ['2026.12.11.5', '說話速度改成 ×0.5～×1.5（×2 太快聽不懂），×1 還是在中間'],
@@ -2380,28 +2381,34 @@ const syncMenuZoom = () => { document.documentElement.style.setProperty('--menu-
 ws.addChangeListener(e => { if (e.type === Blockly.Events.VIEWPORT_CHANGE) syncMenuZoom(); });
 // 「重複執行」這種下面接不了積木的 C 形積木，拖進一串積木中間時 Blockly 會拒絕吸附。
 // 改成跟 SPIKE／Scratch 一樣：放開時如果靠近一串積木的中間，就插進去，原本下面的積木包進它的嘴巴裡。
-ws.addChangeListener(e => {
-  if (e.type !== Blockly.Events.BLOCK_DRAG || e.isStart) return;
-  const b = ws.getBlockById(e.blockId);
+function wrapOnDrop(id, group) {
+  const b = ws.getBlockById(id);
   if (!b || b.isDeadOrDying?.() || b.getParent() || b.nextConnection || !b.previousConnection) return;
   const mouth = b.inputList.find(i => i.connection && i.connection.type === Blockly.ConnectionType.NEXT_STATEMENT && !i.connection.targetBlock());
   if (!mouth) return;
-  const p = b.previousConnection, R = 40;
+  // 用積木位置＋接口在積木裡的位置算，不靠 connection.x/y（剛放開時可能還沒更新）
+  const at = c => { const o = c.getSourceBlock().getRelativeToSurfaceXY(), f = c.getOffsetInBlock(); return { x: o.x + f.x, y: o.y + f.y }; };
+  const p = b.previousConnection, pp = at(p), R = 56;
   let best = null, bestD = R;
   for (const blk of ws.getAllBlocks(false)) {
     if (blk === b || blk.isInsertionMarker() || blk.getRootBlock() === b) continue;
     const conns = [blk.nextConnection, ...blk.inputList.map(i => i.connection)]
       .filter(c => c && c.type === Blockly.ConnectionType.NEXT_STATEMENT && c.targetBlock() && !c.targetBlock().isShadow());
-    for (const c of conns) { const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bestD) { bestD = d; best = c; } }
+    for (const c of conns) { const q = at(c), d = Math.hypot(q.x - pp.x, q.y - pp.y); if (d < bestD) { bestD = d; best = c; } }
   }
   if (!best) return;
-  Blockly.Events.setGroup(e.group || true);
+  Blockly.Events.setGroup(group || true);
   try {
     const below = best.targetBlock();
     below.previousConnection.disconnect();
     best.connect(p);
     mouth.connection.connect(below.previousConnection);
   } finally { Blockly.Events.setGroup(false); }
+}
+ws.addChangeListener(e => {   // 放開積木時（拖曳結束或拖曳造成的移動）檢查一次；等 Blockly 處理完吸附再看
+  const drop = (e.type === Blockly.Events.BLOCK_DRAG && !e.isStart)
+    || (e.type === Blockly.Events.BLOCK_MOVE && !e.newParentId && [].concat(e.reason || []).includes('drag'));
+  if (drop) setTimeout(() => { try { wrapOnDrop(e.blockId, e.group); } catch (err) { console.warn('wrapOnDrop', err); } }, 0);
 });
 ws.addChangeListener(e => {
   if (e.type === Blockly.Events.BLOCK_CHANGE && (e.name === 'VO' || e.name === 'SP')) {
