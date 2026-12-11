@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.8">
+<meta name="app-version" content="2026.12.11.9">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -881,6 +881,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.9', '重複執行、如果拖進積木中間時有灰色預覽，下面的積木會包進去（跟 SPIKE 一樣）'],
   ['2026.12.11.8', '修正「重複執行」拖進積木中間吸不上去'],
   ['2026.12.11.7', '「重複執行」可以拖進一串積木中間，下面的積木會自動包進去'],
   ['2026.12.11.6', '右鍵「複製」連下面接著的積木一起複製，放在旁邊不疊在上面'],
@@ -2348,8 +2349,44 @@ Object.assign(Blockly.Msg, {
     } finally { Blockly.Events.setGroup(false); }
   };
 })();
+// ---- C 形積木（重複執行、如果…）插進一串積木中間：跟 SPIKE／Scratch 一樣把下面的積木包進嘴巴裡 ----
+// 拖的時候會出現灰色預覽（包好的樣子）。2026-12-11 在 Blockly 11.2.2 實際拖拉、復原、重做測過。
+const _NS = Blockly.ConnectionType.NEXT_STATEMENT, _PS = Blockly.ConnectionType.PREVIOUS_STATEMENT;
+const emptyMouth = b => { const i = b.inputList.find(i => i.connection && i.connection.type === _NS); return i && !i.connection.targetBlock() ? i.connection : null; };
+class WrapChecker extends Blockly.ConnectionChecker {
+  doDragChecks(a, b, dist) {
+    // 「重複執行」下面不能接積木，Blockly 原本不讓它插進中間；嘴巴是空的就允許（下面的積木會包進去）
+    if (b.type === _NS && b.isConnected() && a.type === _PS && !a.getSourceBlock().nextConnection && emptyMouth(a.getSourceBlock())) {
+      const t = b.targetBlock();
+      return !(a.distanceFrom(b) > dist || b.getSourceBlock().isInsertionMarker() || t.isShadow() || !t.isMovable());
+    }
+    return super.doDragChecks(a, b, dist);
+  }
+}
+Blockly.registry.register(Blockly.registry.Type.CONNECTION_CHECKER, 'spikeWrap', WrapChecker);
+(() => {
+  // 插進中間時，原本下面的積木優先放進空的嘴巴（不是接在後面）
+  const _orph = Blockly.Connection.getConnectionForOrphanedConnection;
+  Blockly.Connection.getConnectionForOrphanedConnection = function (start, oc) {
+    if (oc.type === _PS) { const m = emptyMouth(start); if (m && oc.getConnectionChecker().canConnect(oc, m, false)) return m; }
+    return _orph.call(this, start, oc);
+  };
+  // 灰色預覽收起來時，先把包在預覽裡的積木拿出來接回原位，不然會跟著預覽一起被刪掉
+  const P = Blockly.InsertionMarkerPreviewer.prototype, _hide = P.hideInsertionMarker;
+  P.hideInsertionMarker = function (mc) {
+    const m = mc.getSourceBlock();
+    const inner = m.inputList.map(i => i.connection).find(c => c && c.type === _NS && c.targetBlock() && !c.targetBlock().isInsertionMarker());
+    const parent = m.previousConnection && m.previousConnection.targetConnection;
+    let child = null;
+    Blockly.Events.disable();
+    try { if (inner && parent) { child = inner.targetBlock(); child.previousConnection.disconnect(); } } finally { Blockly.Events.enable(); }
+    _hide.call(this, mc);
+    Blockly.Events.disable();
+    try { if (child && !child.isDeadOrDying() && !parent.isConnected()) parent.connect(child.previousConnection); } finally { Blockly.Events.enable(); }
+  };
+})();
 const ws = Blockly.inject('blocklyDiv', {
-  toolbox, theme: THEME, renderer: 'spike', trashcan: false,
+  toolbox, theme: THEME, renderer: 'spike', trashcan: false, plugins: { connectionChecker: 'spikeWrap' },
   media: 'https://cdn.jsdelivr.net/npm/blockly@11/media/',
   zoom: { controls: false, wheel: true, startScale: 1.0, minScale: 0.4, maxScale: 2 },
   grid: { spacing: 24, length: 2, colour: '#d9dde4', snap: false },
@@ -2379,37 +2416,6 @@ document.querySelectorAll('.viewbar button').forEach(b => b.addEventListener('cl
 // 下拉選單和選擇器面板跟著積木區的縮放一起變大變小（積木字 16px、選單原本 13px，所以多乘 1.2）
 const syncMenuZoom = () => { document.documentElement.style.setProperty('--menu-zoom', (ws.scale * 1.2).toFixed(3)); document.documentElement.style.setProperty('--pick-zoom', ws.scale.toFixed(3)); };
 ws.addChangeListener(e => { if (e.type === Blockly.Events.VIEWPORT_CHANGE) syncMenuZoom(); });
-// 「重複執行」這種下面接不了積木的 C 形積木，拖進一串積木中間時 Blockly 會拒絕吸附。
-// 改成跟 SPIKE／Scratch 一樣：放開時如果靠近一串積木的中間，就插進去，原本下面的積木包進它的嘴巴裡。
-function wrapOnDrop(id, group) {
-  const b = ws.getBlockById(id);
-  if (!b || b.isDeadOrDying?.() || b.getParent() || b.nextConnection || !b.previousConnection) return;
-  const mouth = b.inputList.find(i => i.connection && i.connection.type === Blockly.ConnectionType.NEXT_STATEMENT && !i.connection.targetBlock());
-  if (!mouth) return;
-  // 用積木位置＋接口在積木裡的位置算，不靠 connection.x/y（剛放開時可能還沒更新）
-  const at = c => { const o = c.getSourceBlock().getRelativeToSurfaceXY(), f = c.getOffsetInBlock(); return { x: o.x + f.x, y: o.y + f.y }; };
-  const p = b.previousConnection, pp = at(p), R = 56;
-  let best = null, bestD = R;
-  for (const blk of ws.getAllBlocks(false)) {
-    if (blk === b || blk.isInsertionMarker() || blk.getRootBlock() === b) continue;
-    const conns = [blk.nextConnection, ...blk.inputList.map(i => i.connection)]
-      .filter(c => c && c.type === Blockly.ConnectionType.NEXT_STATEMENT && c.targetBlock() && !c.targetBlock().isShadow());
-    for (const c of conns) { const q = at(c), d = Math.hypot(q.x - pp.x, q.y - pp.y); if (d < bestD) { bestD = d; best = c; } }
-  }
-  if (!best) return;
-  Blockly.Events.setGroup(group || true);
-  try {
-    const below = best.targetBlock();
-    below.previousConnection.disconnect();
-    best.connect(p);
-    mouth.connection.connect(below.previousConnection);
-  } finally { Blockly.Events.setGroup(false); }
-}
-ws.addChangeListener(e => {   // 放開積木時（拖曳結束或拖曳造成的移動）檢查一次；等 Blockly 處理完吸附再看
-  const drop = (e.type === Blockly.Events.BLOCK_DRAG && !e.isStart)
-    || (e.type === Blockly.Events.BLOCK_MOVE && !e.newParentId && [].concat(e.reason || []).includes('drag'));
-  if (drop) setTimeout(() => { try { wrapOnDrop(e.blockId, e.group); } catch (err) { console.warn('wrapOnDrop', err); } }, 0);
-});
 ws.addChangeListener(e => {
   if (e.type === Blockly.Events.BLOCK_CHANGE && (e.name === 'VO' || e.name === 'SP')) {
     clearTimeout(window._sayPrev);
