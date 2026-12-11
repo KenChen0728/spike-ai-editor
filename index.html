@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.1">
+<meta name="app-version" content="2026.12.11.2">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -161,6 +161,13 @@
   .cfmbox h3 { margin: 0 0 8px; font-size: 18px; color: var(--ink); }
   .cfmbox p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
   .cfmbtns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+  .ugbox { width: min(520px, 100%); }
+  .ugsteps { margin: 12px 0 6px; padding-left: 22px; font-size: 14px; line-height: 1.7; color: var(--ink); }
+  .ugtip { font-size: 13px !important; color: var(--ink-3) !important; margin-top: 6px !important; }
+  .ugopen { text-decoration: none; display: inline-flex; align-items: center; }
+  .fwok { color: #1b8a4b; font-weight: 700; margin-left: 6px; }
+  .fwold { background: #fff4d6; color: #a86b00; border: none; border-radius: 999px; padding: 2px 10px; font-weight: 700; font-size: 12.5px; margin-left: 6px; cursor: pointer; }
+  .linkbtn { background: none; border: none; color: #2f7de1; font-weight: 700; cursor: pointer; padding: 0; text-decoration: underline; font-size: inherit; }
   .cfmbtns .solidbtn { background: var(--ink); color: #fff; border: none; border-radius: 999px; padding: 8px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
   .slotask { text-align: center; padding: 4px 0 2px; }
   .ghostbtn { border: 1.5px solid #c7cbd3; background: #fff; color: var(--ink); border-radius: 999px; padding: 8px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
@@ -489,6 +496,20 @@
       <div class="items" id="stripItems"></div>
       <button class="tog" id="stripTog" aria-label="收起連接埠資訊"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
     </div>
+    <div class="cfm" id="updGuide" hidden role="dialog" aria-modal="true" aria-labelledby="ugTitle">
+      <div class="cfmbox ugbox">
+        <h3 id="ugTitle">這台主機要先用官方 SPIKE App 更新</h3>
+        <p>主機的系統（韌體）要用 LEGO 官方的 SPIKE App 更新，每台只要更新一次，更新完就能回來用這個編輯器。</p>
+        <ol class="ugsteps">
+          <li>先按這裡的「中斷連線」，或關掉這個網頁（主機一次只能連一個程式）</li>
+          <li>用 <b>USB 線</b>把主機接上電腦（用藍牙更新，官方也會要求改接 USB）</li>
+          <li>打開官方 SPIKE App，連上主機，跳出「更新」就按下去，等幾分鐘不要拔線</li>
+          <li>更新完關掉官方 App，回到這裡重新連線</li>
+        </ol>
+        <p class="ugtip">上課前可以先把全部主機都接一次官方 App，確認都是新的。</p>
+        <div class="cfmbtns"><button class="ghostbtn" id="ugClose">關閉</button><a class="solidbtn ugopen" href="https://spike.legoeducation.com" target="_blank" rel="noopener">打開官方 SPIKE App（網頁版）</a></div>
+      </div>
+    </div>
     <div class="cfm" id="cfm" hidden role="alertdialog" aria-modal="true" aria-labelledby="cfmTitle" aria-describedby="cfmBody">
       <div class="cfmbox">
         <h3 id="cfmTitle"></h3>
@@ -532,7 +553,7 @@
             </button>
           </div>
           <p class="err" id="hubErr" hidden></p>
-          <p class="tip">連不上的話，看主機中間按鈕的燈：亮白燈代表主機要更新，先用 SPIKE App 連一次並完成更新。</p>
+          <p class="tip">連不上的話，看主機中間按鈕的燈：亮白燈代表主機要更新。<button class="linkbtn" id="tipUpd">看更新步驟</button></p>
         </div>
         <div id="hubDone" hidden>
           <div class="dhead2">
@@ -860,6 +881,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.2', '韌體檢查：主機資訊頁顯示「韌體正常」或「建議更新」；連不上或要更新時有步驟卡，可直接打開官方 SPIKE App'],
   ['2026.12.11.1', '電腦說話的速度改成橫向滑桿（×0.5～×2，×1 在中間）'],
   // 版本號改成「日期.當天第幾版」，不再用時間
   ['2026.12.10.76', '電腦說話：聲音只留女生、男生，另外選倍速（0.5～2 倍）'],
@@ -1000,7 +1022,10 @@ function handle(m) {
   if (waiters[m[0]]) { const w = waiters[m[0]]; delete waiters[m[0]]; w(m); }
   switch (m[0]) {
     case 0x01: maxPacket = u16(m, 9); maxChunkSize = u16(m, 13); log(`主機韌體 ${m[5]}.${m[6]}.${u16(m, 7)}`);
-      $('hubFw').textContent = `主機韌體 ${m[5]}.${m[6]}.${u16(m, 7)}`; watchHub(true); break;
+      { const ver = [m[5], m[6], u16(m, 7)], ok = cmpVer(ver, FW_TESTED) >= 0;
+        $('hubFw').innerHTML = `主機韌體 ${ver.join('.')} ${ok ? '<span class="fwok">✓ 韌體正常</span>' : '<button class="fwold" id="fwOld">建議更新 ›</button>'}`;
+        if (!ok) { $('fwOld').onclick = showUpdateGuide; log(`主機韌體 ${ver.join('.')} 比測試過的 ${FW_TESTED.join('.')} 舊，建議用 SPIKE App 更新`); } }
+      watchHub(true); break;
     case 0x20: log(m[1] === 0 ? '主機：程式開始執行' : '主機：程式已停止'); break;
     case 0x3C: onDevices(m.slice(3, 3 + u16(m, 1))); break;
     case 0x21: { // 主機印出的文字（程式錯誤會從這裡出來）
@@ -1164,7 +1189,20 @@ $('hubName').addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stopRename(false); }
 });
 $('hubName').addEventListener('blur', () => stopRename(true));
-function hubError(msg) { $('hubErr').textContent = msg; $('hubErr').hidden = false; }
+// 測試過、確定能用的韌體版本；比這個舊就提醒更新（官方出新版、老師更新後再改這裡）
+const FW_TESTED = [1, 8, 149];
+const cmpVer = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+function hubError(msg) { $('hubErr').innerHTML = ''; $('hubErr').append(msg, ' '); const a = document.createElement('button'); a.className = 'linkbtn'; a.textContent = '主機可能要先更新？看步驟'; a.onclick = showUpdateGuide; $('hubErr').append(a); $('hubErr').hidden = false; }
+// 「這台主機要先更新」步驟卡：更新只能交給官方 SPIKE App（韌體是 LEGO 的，我們不能自己燒）
+function showUpdateGuide() {
+  closeBlocklyPopups();
+  $('updGuide').hidden = false;
+  $('ugClose').focus();
+}
+$('ugClose').onclick = () => { $('updGuide').hidden = true; };
+$('tipUpd').onclick = showUpdateGuide;
+$('updGuide').onclick = e => { if (e.target === $('updGuide')) $('updGuide').hidden = true; };
+$('updGuide').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); $('updGuide').hidden = true; } });
 $('hubBtn').onclick = e => { if (e.detail) $('hubBtn').blur(); openHub(); };
 $('hubClose').onclick = closeHub;
 $('hubOk').onclick = closeHub;
