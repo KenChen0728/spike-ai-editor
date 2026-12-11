@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.17">
+<meta name="app-version" content="2026.12.11.18">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -937,6 +937,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.18', '我的積木：修正編輯後按「復原」沒反應'],
   ['2026.12.11.17', '我的積木：修正編輯後按「復原」沒反應'],
   ['2026.12.11.16', '我的積木：編輯後可以按「復原」回到原本的樣子'],
   ['2026.12.11.15', '我的積木：編輯後積木上打的數字不會不見'],
@@ -2974,21 +2975,26 @@ function openMyDialog(defBlock) {
         Blockly.serialization.blocks.append({ type: 'my_def', extraState: { pid: myNewId(), parts }, x: m.left + 60, y: m.top + 60 }, ws);
       }
     } finally { Blockly.Events.setGroup(false); }
-    // 工具箱等事件送出後再更新（太早更新會把還沒送出的事件吃掉，「復原」就回不去）
-    setTimeout(() => ws.getToolbox() && ws.getToolbox().refreshSelection(), 60);
   };
   $('mbYes').onclick = accept; $('mbNo').onclick = close;
   box.onclick = e => { if (e.target === box) close(); };
   box.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   box.hidden = false; draw();
 }
-// 刪掉「定義」：還有地方在用就先問（官方是直接不給刪）
+// 「定義」新增、修改、刪除後，工具箱的「我的積木」跟著更新。
+// 要等事件送出後才更新：太早更新會把還沒送出的事件吃掉，「復原」就回不去
 ws.addChangeListener(e => {
-  if (e.type !== Blockly.Events.BLOCK_DELETE || !e.oldJson || e.oldJson.type !== 'my_def') return;
-  const pid = e.oldJson.extraState && e.oldJson.extraState.pid;
-  const used = ws.getAllBlocks(false).filter(b => b.type === 'my_call' && b.pid === pid);
-  if (used.length) toast(`這個積木還有 ${used.length} 個地方在用，那些積木現在不會做事`);
-  ws.getToolbox() && ws.getToolbox().refreshSelection();
+  const t = e.blockId && ws.getBlockById(e.blockId);
+  const isDef = (e.type === Blockly.Events.BLOCK_CREATE && e.json && e.json.type === 'my_def')
+    || (e.type === Blockly.Events.BLOCK_CHANGE && e.element === 'mutation' && t && t.type === 'my_def')
+    || (e.type === Blockly.Events.BLOCK_DELETE && e.oldJson && e.oldJson.type === 'my_def');
+  if (!isDef) return;
+  if (e.type === Blockly.Events.BLOCK_DELETE) {
+    const pid = e.oldJson.extraState && e.oldJson.extraState.pid;
+    const used = ws.getAllBlocks(false).filter(b => b.type === 'my_call' && b.pid === pid);
+    if (used.length) toast(`這個積木還有 ${used.length} 個地方在用，那些積木現在不會做事`);
+  }
+  setTimeout(() => ws.getToolbox() && ws.getToolbox().refreshSelection(), 0);
 });
 // 新作品
 $('btnNew').onclick = async () => {
