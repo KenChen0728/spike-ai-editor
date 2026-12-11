@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.4">
+<meta name="app-version" content="2026.12.11.5">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -881,6 +881,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.5', '說話速度改成 ×0.5～×1.5（×2 太快聽不懂），×1 還是在中間'],
   ['2026.12.11.4', '兩隻老虎改成唱兩遍（約 27 秒）'],
   ['2026.12.11.3', '說話速度：拖的時候積木上的數字跟著變；試聽等停下來才唸，不會只唸到後半段'],
   ['2026.12.11.2', '韌體檢查：主機資訊頁顯示「韌體正常」或「建議更新」；連不上或要更新時有步驟卡，可直接打開官方 SPIKE App'],
@@ -1989,10 +1990,11 @@ class MelodyField extends PickField {
 }
 Blockly.fieldRegistry.register('field_melody', MelodyField);
 // ---- 說話速度：橫向滑桿，×1 在正中間 ----
-const SPEED_STOPS = ['0.5', '0.75', '1', '1.5', '2'];
-const SPEED_OPTS = [['×1', '1'], ['×0.5', '0.5'], ['×0.75', '0.75'], ['×1.5', '1.5'], ['×2', '2']];
+const SPEED_STOPS = ['0.5', '0.75', '1', '1.25', '1.5'];
+const SPEED_OPTS = [['×1', '1'], ['×0.5', '0.5'], ['×0.75', '0.75'], ['×1.25', '1.25'], ['×1.5', '1.5']];
 class SpeedPickField extends PickField {
-  doClassValidation_(v) { if (v === '1.25') v = '1'; return SPEED_STOPS.includes(String(v)) ? String(v) : null; }
+  doClassValidation_(v) { if (+v > 1.5) v = '1.5'; return   // ×2 太快聽不懂，舊作品的 ×2 改成 ×1.5
+    SPEED_STOPS.includes(String(v)) ? String(v) : null; }
   buildPanel(panel) {
     panel.classList.add('speedpanel');
     const v = this.getValue();
