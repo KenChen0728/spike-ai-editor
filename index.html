@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.10.76">
+<meta name="app-version" content="2026.12.11.1">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -375,6 +375,12 @@
   .imgpanel .bar { display: flex; flex-direction: column; width: 46px; padding: 0 0 0; border-radius: 8px; overflow: visible; background: rgba(0,0,0,.15); }
   .imgpanel .lv { height: 24.6px; width: 46px; border-radius: 0; }
   .imgpanel .lv.on { border-radius: 8px; box-shadow: 0 0 0 3px #fff; transform: scaleX(1.12); position: relative; z-index: 1; }
+  .speedpanel { width: 300px; padding: 14px 18px 12px; color: #fff; }
+  .speedpanel .spval { text-align: center; font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+  .speedpanel input { width: 100%; accent-color: #fff; }
+  .speedpanel .spticks { display: flex; justify-content: space-between; font-size: 12.5px; margin-top: 4px; opacity: .85; }
+  .speedpanel .spticks span { width: 44px; text-align: center; } .speedpanel .spticks span:first-child { text-align: left; } .speedpanel .spticks span:last-child { text-align: right; }
+  .speedpanel .spticks .mid { font-weight: 800; opacity: 1; }
   .xypanel { padding: 14px; }
   .xypanel .hubframe { position: relative; width: 300px; height: 428px; border: 2.5px solid rgba(255,255,255,.75); border-radius: 22px; box-sizing: border-box; }
   .xypanel .hubframe .hole { position: absolute; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); box-sizing: border-box; }
@@ -854,6 +860,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.1', '電腦說話的速度改成橫向滑桿（×0.5～×2，×1 在中間）'],
   // 版本號改成「日期.當天第幾版」，不再用時間
   ['2026.12.10.76', '電腦說話：聲音只留女生、男生，另外選倍速（0.5～2 倍）'],
   ['2026.12.10.75', '聲音分類加小標題：主機發出聲音、電腦發出聲音'],
@@ -1939,6 +1946,23 @@ class MelodyField extends PickField {
   }
 }
 Blockly.fieldRegistry.register('field_melody', MelodyField);
+// ---- 說話速度：橫向滑桿，×1 在正中間 ----
+const SPEED_STOPS = ['0.5', '0.75', '1', '1.5', '2'];
+const SPEED_OPTS = [['×1', '1'], ['×0.5', '0.5'], ['×0.75', '0.75'], ['×1.25', '1.25'], ['×1.5', '1.5'], ['×2', '2']];
+class SpeedPickField extends PickField {
+  buildPanel(panel) {
+    panel.classList.add('speedpanel');
+    const v = this.getValue();
+    let idx = SPEED_STOPS.indexOf(v); if (idx < 0) idx = SPEED_STOPS.reduce((b, x, i) => Math.abs(+x - +v) < Math.abs(+SPEED_STOPS[b] - +v) ? i : b, 2);
+    panel.innerHTML = `<div class="spval">×${SPEED_STOPS[idx]}</div><input type="range" min="0" max="${SPEED_STOPS.length - 1}" step="1" value="${idx}" aria-label="說話速度">`
+      + `<div class="spticks">${SPEED_STOPS.map((x, i) => `<span class="${x === '1' ? 'mid' : ''}">×${x}</span>`).join('')}</div>`;
+    const r = panel.querySelector('input');
+    r.oninput = () => { panel.querySelector('.spval').textContent = `×${SPEED_STOPS[+r.value]}`; };
+    r.onchange = () => this.setValue(SPEED_STOPS[+r.value]);   // 放開才換（換了會先唸一次試聽）
+    r.addEventListener('keydown', e => e.stopPropagation());
+  }
+}
+Blockly.fieldRegistry.register('field_speed', SpeedPickField);
 const ip = (name, options) => ({ type: 'field_iconpick', name, options });
 const MOVE_DIR = [[glyphOpt('up', '前進'), 'F'], [glyphOpt('down', '後退'), 'B']];
 const ROT_DIR = [[glyphOpt('cw', '順時針'), '1'], [glyphOpt('ccw', '逆時針'), '-1']];
@@ -1976,8 +2000,8 @@ Blockly.common.defineBlocksWithJsonArray([
   stmt({ type: 'snd_vol_set', message0: '將音量設為 %1 %%', args0: [num('V')] }, C.sound),
   stmt({ type: 'snd_vol_change', message0: '將音量改變 %1', args0: [num('V')] }, C.sound),
   rep({ type: 'snd_vol', message0: '音量' }, C.sound),
-  stmt({ type: 'snd_say', message0: '電腦用 %1 的聲音、%2 速說 %3', args0: [dd('VO', [['女生', 'f'], ['男生', 'm']]), dd('SP', [['1 倍', '1'], ['0.5 倍', '0.5'], ['0.75 倍', '0.75'], ['1.25 倍', '1.25'], ['1.5 倍', '1.5'], ['2 倍', '2']]), any('T')] }, C.sound),
-  stmt({ type: 'snd_say_wait', message0: '電腦用 %1 的聲音、%2 速說 %3 直到說完', args0: [dd('VO', [['女生', 'f'], ['男生', 'm']]), dd('SP', [['1 倍', '1'], ['0.5 倍', '0.5'], ['0.75 倍', '0.75'], ['1.25 倍', '1.25'], ['1.5 倍', '1.5'], ['2 倍', '2']]), any('T')] }, C.sound),
+  stmt({ type: 'snd_say', message0: '電腦用 %1 的聲音、%2 速度說 %3', args0: [dd('VO', [['女生', 'f'], ['男生', 'm']]), { type: 'field_speed', name: 'SP', options: SPEED_OPTS }, any('T')] }, C.sound),
+  stmt({ type: 'snd_say_wait', message0: '電腦用 %1 的聲音、%2 速度說 %3 直到說完', args0: [dd('VO', [['女生', 'f'], ['男生', 'm']]), { type: 'field_speed', name: 'SP', options: SPEED_OPTS }, any('T')] }, C.sound),
   // ---- 事件 ----
   hat({ type: 'evt_start', message0: '當程式啟動時' }, C.event),
   hat({ type: 'evt_button', message0: '當 %1 按鈕被按下', args0: [dd('B', [['左', 'LEFT'], ['右', 'RIGHT']])] }, C.event),
