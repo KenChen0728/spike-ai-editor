@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.15">
+<meta name="app-version" content="2026.12.11.16">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -937,6 +937,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.16', '我的積木：編輯後可以按「復原」回到原本的樣子'],
   ['2026.12.11.15', '我的積木：編輯後積木上打的數字不會不見'],
   ['2026.12.11.14', '加入「我的積木」（製作新的積木、數字或文字和是非輸入格、右鍵編輯）和「新作品」按鈕'],
   ['2026.12.11.13', '重新整理後作品名稱也會留著'],
@@ -2917,10 +2918,17 @@ ws.registerToolboxCategoryCallback('MYBLOCKS', () => {
 });
 ws.registerButtonCallback('MAKE_MYBLOCK', () => openMyDialog(null));
 // 參數改名或刪掉時，「定義」裡的參數積木也跟著改
+// 改積木的形狀時發一個 mutation 事件，「復原」才回得去
+function myMutate(b, change) {
+  const before = JSON.stringify(b.saveExtraState());
+  change();
+  const after = JSON.stringify(b.saveExtraState());
+  if (before !== after) Blockly.Events.fire(new (Blockly.Events.get(Blockly.Events.BLOCK_CHANGE))(b, 'mutation', null, before, after));
+}
 function syncMyBlocks(d) {
   ws.getAllBlocks(false).forEach(b => {
-    if (b.type === 'my_call' && b.pid === d.pid) { b.parts = JSON.parse(JSON.stringify(d.parts)); b.updateShape(); }
-    if (b.type === 'my_arg' && b.pid === d.pid) { const x = d.parts.find(p => p.id === b.aid); if (x) { b.aname = x.name; b.setFieldValue(x.name, 'NAME'); } }
+    if (b.type === 'my_call' && b.pid === d.pid) myMutate(b, () => { b.parts = JSON.parse(JSON.stringify(d.parts)); b.updateShape(); });
+    if (b.type === 'my_arg' && b.pid === d.pid) { const x = d.parts.find(p => p.id === b.aid); if (x) myMutate(b, () => { b.aname = x.name; b.setFieldValue(x.name, 'NAME'); }); }
   });
 }
 // 「製作新的積木」視窗：像官方一樣，中間是積木預覽，下面加輸入格或文字
@@ -2959,7 +2967,7 @@ function openMyDialog(defBlock) {
     close();
     Blockly.Events.setGroup(true);
     try {
-      if (defBlock) { defBlock.parts = parts; defBlock.render_parts(); syncMyBlocks(defBlock); }
+      if (defBlock) { myMutate(defBlock, () => { defBlock.parts = parts; defBlock.render_parts(); }); syncMyBlocks(defBlock); }
       else {
         const m = ws.getMetricsManager().getViewMetrics(true);
         Blockly.serialization.blocks.append({ type: 'my_def', extraState: { pid: myNewId(), parts }, x: m.left + 60, y: m.top + 60 }, ws);
