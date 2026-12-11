@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.12">
+<meta name="app-version" content="2026.12.11.13">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -906,6 +906,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.13', '重新整理後作品名稱也會留著'],
   ['2026.12.11.12', '建立變數、改名、刪除變數改用編輯器自己的視窗（不是瀏覽器的輸入框）'],
   ['2026.12.11.11', '把積木從一串裡拉出來時不會再晃一下'],
   ['2026.12.11.10', '點過的積木不會一直亮黃色外框'],
@@ -2499,8 +2500,13 @@ function updateCode() {
 ws.addChangeListener(e => {
   if (e.isUiEvent) return;
   updateCode();
-  try { localStorage.setItem('spikeAiEditor', JSON.stringify({ ws: Blockly.serialization.workspaces.save(ws), classes: classes.map(c => ({ id: c.id, name: c.name })), nextId })); } catch (_) {}
+  autoSave();
 });
+// 自動暫存（重新整理後積木和作品名稱都還在）
+function autoSave() {
+  try { localStorage.setItem('spikeAiEditor', JSON.stringify({ name: $('projName').value, ws: Blockly.serialization.workspaces.save(ws), classes: classes.map(c => ({ id: c.id, name: c.name })), nextId })); } catch (_) {}
+}
+$('projName').addEventListener('input', autoSave);
 $('btnCode').onclick = () => { closeBlocklyPopups(); $('codeCard').hidden = !$('codeCard').hidden; $('btnCode').classList.toggle('on', !$('codeCard').hidden); updateCode(); };
 $('btnDrawer').onclick = () => { closeBlocklyPopups(); const d = $('drawer'); d.hidden = !d.hidden; $('btnDrawer').classList.toggle('on', !d.hidden); setTimeout(() => Blockly.svgResize(ws), 0); };
 
@@ -2842,6 +2848,7 @@ function migrate(json) {
     saved.classes.forEach(c => addClass(c.name, c.id));
     nextId = saved.nextId || nextId;
   } else { addClass('類別 1'); addClass('類別 2'); addClass('沒有東西'); }
+  if (saved && saved.name) $('projName').value = saved.name;
   // 跟 SPIKE 官方一樣：新作品只放一個「當程式啟動時」；有上次留下的積木就載入上次的
   const FRESH = { blocks: { languageVersion: 0, blocks: [{ type: 'evt_start', x: 40, y: 150 }] } };
   try { Blockly.serialization.workspaces.load(saved && saved.ws && saved.ws.blocks ? migrate(saved.ws) : FRESH, ws); }
