@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.9">
+<meta name="app-version" content="2026.12.11.10">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -213,6 +213,8 @@
   .deletezone.on { opacity: 1; }
   .deletezone.hot { background: #e5484d; }
   .deletezone.hot svg { color: #fff; transform: scale(1.25); }
+  /* 點過或拖過的積木不留黃色外框（官方 SPIKE 也沒有） */
+  .blocklySelected > path[filter*="blocklySelectedGlowFilter"] { display: none; }
   .trashhint { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 250; background: var(--ink); color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; pointer-events: none; }
 
   /* 執行區（右下，跟 SPIKE App 同位置） */
@@ -881,6 +883,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.10', '點過的積木不會一直亮黃色外框'],
   ['2026.12.11.9', '重複執行、如果拖進積木中間時有灰色預覽，下面的積木會包進去（跟 SPIKE 一樣）'],
   ['2026.12.11.8', '修正「重複執行」拖進積木中間吸不上去'],
   ['2026.12.11.7', '「重複執行」可以拖進一串積木中間，下面的積木會自動包進去'],
@@ -2344,7 +2347,6 @@ Object.assign(Blockly.Msg, {
     Blockly.Events.setGroup(true);
     try {
       const nb = Blockly.serialization.blocks.append(data, w);
-      if (Blockly.common && Blockly.common.setSelected) Blockly.common.setSelected(nb); else nb.select();
       if (w.scrollBoundsIntoView) w.scrollBoundsIntoView(nb.getBoundingRectangle());
     } finally { Blockly.Events.setGroup(false); }
   };
@@ -2416,6 +2418,13 @@ document.querySelectorAll('.viewbar button').forEach(b => b.addEventListener('cl
 // 下拉選單和選擇器面板跟著積木區的縮放一起變大變小（積木字 16px、選單原本 13px，所以多乘 1.2）
 const syncMenuZoom = () => { document.documentElement.style.setProperty('--menu-zoom', (ws.scale * 1.2).toFixed(3)); document.documentElement.style.setProperty('--pick-zoom', ws.scale.toFixed(3)); };
 ws.addChangeListener(e => { if (e.type === Blockly.Events.VIEWPORT_CHANGE) syncMenuZoom(); });
+// 點完、拖完、改完欄位就取消選取：外框已經隱藏，留著選取的話按 Delete／Backspace 會刪到看不見的積木
+ws.addChangeListener(e => {
+  const done = (e.type === Blockly.Events.CLICK && e.targetType === 'block') || (e.type === Blockly.Events.BLOCK_DRAG && !e.isStart) || e.type === Blockly.Events.BLOCK_CHANGE;
+  if (done) setTimeout(() => {
+    if (Blockly.common.getSelected() && !Blockly.WidgetDiv.isVisible() && !Blockly.DropDownDiv.isVisible()) Blockly.common.setSelected(null);
+  }, 0);
+});
 ws.addChangeListener(e => {
   if (e.type === Blockly.Events.BLOCK_CHANGE && (e.name === 'VO' || e.name === 'SP')) {
     clearTimeout(window._sayPrev);
