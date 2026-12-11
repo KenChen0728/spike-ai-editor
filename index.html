@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.5">
+<meta name="app-version" content="2026.12.11.6">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -881,6 +881,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.6', '右鍵「複製」連下面接著的積木一起複製，放在旁邊不疊在上面'],
   ['2026.12.11.5', '說話速度改成 ×0.5～×1.5（×2 太快聽不懂），×1 還是在中間'],
   ['2026.12.11.4', '兩隻老虎改成唱兩遍（約 27 秒）'],
   ['2026.12.11.3', '說話速度：拖的時候積木上的數字跟著變；試聽等停下來才唸，不會只唸到後半段'],
@@ -2328,6 +2329,23 @@ Object.assign(Blockly.Msg, {
   DELETE_VARIABLE: '刪除「%1」變數', DELETE_VARIABLE_CONFIRMATION: '要刪除「%2」變數嗎？有 %1 個地方用到它。',
   VARIABLE_ALREADY_EXISTS: '已經有叫「%1」的變數了。',
 });
+// 右鍵「複製」：跟 SPIKE 一樣連下面接著的積木一起複製，放在原本那串的右邊，不疊在原本的積木上
+(() => {
+  const item = Blockly.ContextMenuRegistry.registry.getItem('blockDuplicate');
+  if (!item) return;
+  item.callback = (scope) => {
+    const b = scope.block, w = b.workspace;
+    const data = Blockly.serialization.blocks.save(b, { addCoordinates: false, addNextBlocks: true });
+    const pos = b.getRelativeToSurfaceXY(), box = b.getBoundingRectangle();   // 範圍包含下面接著的積木
+    data.x = pos.x + (box.right - box.left) + 40; data.y = pos.y;
+    Blockly.Events.setGroup(true);
+    try {
+      const nb = Blockly.serialization.blocks.append(data, w);
+      if (Blockly.common && Blockly.common.setSelected) Blockly.common.setSelected(nb); else nb.select();
+      if (w.scrollBoundsIntoView) w.scrollBoundsIntoView(nb.getBoundingRectangle());
+    } finally { Blockly.Events.setGroup(false); }
+  };
+})();
 const ws = Blockly.inject('blocklyDiv', {
   toolbox, theme: THEME, renderer: 'spike', trashcan: false,
   media: 'https://cdn.jsdelivr.net/npm/blockly@11/media/',
