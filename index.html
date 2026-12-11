@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.10">
+<meta name="app-version" content="2026.12.11.11">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -883,6 +883,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.11', '把積木從一串裡拉出來時不會再晃一下'],
   ['2026.12.11.10', '點過的積木不會一直亮黃色外框'],
   ['2026.12.11.9', '重複執行、如果拖進積木中間時有灰色預覽，下面的積木會包進去（跟 SPIKE 一樣）'],
   ['2026.12.11.8', '修正「重複執行」拖進積木中間吸不上去'],
@@ -2366,6 +2367,13 @@ class WrapChecker extends Blockly.ConnectionChecker {
   }
 }
 Blockly.registry.register(Blockly.registry.Type.CONNECTION_CHECKER, 'spikeWrap', WrapChecker);
+// 從一串積木拔出來時，Blockly 會讓積木左右晃一下（skewX 動畫），官方 SPIKE 沒有 → 拔出來後馬上停掉
+(() => {
+  const BDS = Blockly.dragging && Blockly.dragging.BlockDragStrategy && Blockly.dragging.BlockDragStrategy.prototype;
+  if (!BDS || !BDS.disconnectBlock || !Blockly.blockAnimations) return;
+  const _d = BDS.disconnectBlock;
+  BDS.disconnectBlock = function (...a) { _d.apply(this, a); Blockly.blockAnimations.disconnectUiStop(); };
+})();
 (() => {
   // 插進中間時，原本下面的積木優先放進空的嘴巴（不是接在後面）
   const _orph = Blockly.Connection.getConnectionForOrphanedConnection;
