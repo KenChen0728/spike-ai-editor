@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPIKE AI 積木編輯器</title>
-<meta name="app-version" content="2026.12.11.11">
+<meta name="app-version" content="2026.12.11.12">
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blockly_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/blocks_compressed.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/blockly@11/python_compressed.js"></script>
@@ -160,6 +160,9 @@
   .cfmbox { width: min(380px, 100%); background: #fff; border-radius: 16px; box-shadow: 0 18px 50px rgba(35,38,47,.25); padding: 24px 24px 18px; }
   .cfmbox h3 { margin: 0 0 8px; font-size: 18px; color: var(--ink); }
   .cfmbox p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+  .cfminput { display: block; width: 100%; box-sizing: border-box; margin-top: 12px; font: inherit; font-size: 16px; padding: 10px 14px; border: 2px solid #d3d7de; border-radius: 12px; color: var(--ink); background: #fff; }
+  .cfminput:focus { outline: none; border-color: var(--ink); }
+  .cfminput[hidden] { display: none; }
   .cfmbtns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
   .ugbox { width: min(520px, 100%); }
   .ugsteps { margin: 12px 0 6px; padding-left: 22px; font-size: 14px; line-height: 1.7; color: var(--ink); }
@@ -516,6 +519,7 @@
       <div class="cfmbox">
         <h3 id="cfmTitle"></h3>
         <p id="cfmBody"></p>
+        <input id="cfmInput" class="cfminput" type="text" autocomplete="off" spellcheck="false" hidden>
         <div class="cfmbtns"><button class="ghostbtn" id="cfmNo">取消</button><button class="danger" id="cfmYes">確定</button></div>
       </div>
     </div>
@@ -690,19 +694,38 @@ let toastTimer = null;
 // 確認視窗：askConfirm({ title, body, ok, danger }) → true / false
 // 打開任何視窗、卡片前，先把積木上開著的選單、鋼琴、輸入框收起來（不然會蓋在視窗上面）
 function closeBlocklyPopups() { try { Blockly.hideChaff(); Blockly.DropDownDiv.hideWithoutAnimation(); Blockly.WidgetDiv.hide(); } catch (_) {} }
-function askConfirm({ title, body = '', ok = '確定', danger = true }) {
+// 編輯器自己的對話框（不用 Chrome 的 confirm／alert／prompt）
+// input 有給字串就顯示輸入框，回傳輸入的文字（取消回傳 null）；cancel:false 只留一顆按鈕（提示用）
+function askDialog({ title, body = '', ok = '確定', danger = true, input = null, cancel = true }) {
   closeBlocklyPopups();
   return new Promise(res => {
-    const box = $('cfm'), yes = $('cfmYes'), no = $('cfmNo');
+    const box = $('cfm'), yes = $('cfmYes'), no = $('cfmNo'), inp = $('cfmInput');
     $('cfmTitle').textContent = title; $('cfmBody').textContent = body; $('cfmBody').hidden = !body;
     yes.textContent = ok; yes.className = danger ? 'danger' : 'solidbtn';
+    no.hidden = !cancel;
+    const asking = input !== null;
+    inp.hidden = !asking; inp.value = asking ? input : '';
     const prev = document.activeElement;
-    const done = v => { box.hidden = true; box.onkeydown = null; yes.onclick = no.onclick = box.onclick = null; if (prev && prev.focus) prev.focus({ preventScroll: true }); res(v); };
-    yes.onclick = () => done(true); no.onclick = () => done(false);
-    box.onclick = e => { if (e.target === box) done(false); };
-    box.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === yes ? no : yes).focus(); } };
-    box.hidden = false; no.focus(); // 預設停在「取消」，避免不小心按到
+    const done = v => { box.hidden = true; box.onkeydown = null; yes.onclick = no.onclick = box.onclick = null; no.hidden = false; inp.hidden = true; if (prev && prev.focus) prev.focus({ preventScroll: true }); res(v); };
+    const accept = () => done(asking ? inp.value : true), reject = () => done(asking ? null : false);
+    yes.onclick = accept; no.onclick = reject;
+    box.onclick = e => { if (e.target === box) reject(); };
+    box.onkeydown = e => {
+      if (e.key === 'Escape') { e.stopPropagation(); reject(); }
+      if (e.key === 'Enter' && asking && document.activeElement === inp) { e.preventDefault(); accept(); }
+      if (e.key === 'Tab') { const f = [asking ? inp : null, cancel ? no : null, yes].filter(Boolean); e.preventDefault(); f[(f.indexOf(document.activeElement) + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
+    };
+    box.hidden = false;
+    if (asking) { inp.focus(); inp.select(); } else if (cancel) no.focus(); else yes.focus();   // 確認類預設停在「取消」，避免不小心按到
   });
+}
+const askConfirm = o => askDialog(o);
+// Blockly 的建立變數、改名、刪除確認也改用自己的對話框
+if (Blockly.dialog) {
+  const clean = m => String(m || '').replace(/[：:]\s*$/, '');
+  Blockly.dialog.setPrompt((msg, def, cb) => askDialog({ title: clean(msg), input: def || '', ok: '確定', danger: false }).then(v => cb(v)));
+  Blockly.dialog.setConfirm((msg, cb) => { const del = /刪除/.test(msg); askDialog({ title: msg, ok: del ? '刪除' : '確定', danger: del }).then(v => cb(v)); });
+  Blockly.dialog.setAlert((msg, cb) => askDialog({ title: msg, ok: '知道了', danger: false, cancel: false }).then(() => cb && cb()));
 }
 function toast(msg) {
   const el = $('trashHint'); el.textContent = msg; el.hidden = false;
@@ -883,6 +906,7 @@ setTimeout(() => renderSlot(0)); // 等下面的連線變數都宣告好再畫
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 // 更新紀錄只留在程式裡給老師和 Claude 對照，畫面上只顯示版本號
 const CHANGELOG = [
+  ['2026.12.11.12', '建立變數、改名、刪除變數改用編輯器自己的視窗（不是瀏覽器的輸入框）'],
   ['2026.12.11.11', '把積木從一串裡拉出來時不會再晃一下'],
   ['2026.12.11.10', '點過的積木不會一直亮黃色外框'],
   ['2026.12.11.9', '重複執行、如果拖進積木中間時有灰色預覽，下面的積木會包進去（跟 SPIKE 一樣）'],
